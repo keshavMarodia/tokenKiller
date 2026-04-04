@@ -237,6 +237,7 @@ if [ -f "$AISUITE_REGISTRY" ] && grep -q '"code-outline"' "$AISUITE_REGISTRY" 2>
 
     if cp "$SCRIPT_DIR/scripts/hooks/check_file_size.sh" "$AISUITE_HOOKS_DIR/check_file_size.sh" 2>/dev/null; then
         chmod +x "$AISUITE_HOOKS_DIR/check_file_size.sh"
+        MODIFIED_FILES+=("$AISUITE_HOOKS_DIR/check_file_size.sh")
 
         if [ -f "$AISUITE_HOOKS_JSON" ] && grep -q "check_file_size.sh" "$AISUITE_HOOKS_JSON" 2>/dev/null; then
             echo -e "   ${BLUE}ℹ️${NC}  Hooks already configured (skipping)"
@@ -250,6 +251,17 @@ if [ -f "$AISUITE_REGISTRY" ] && grep -q '"code-outline"' "$AISUITE_REGISTRY" 2>
         fi
     else
         echo -e "   ${YELLOW}⚠${NC}  Could not install hooks (optional feature)"
+    fi
+
+    # Ensure rules/ symlink exists in marketplace so AI Suite discovers rules
+    AISUITE_MARKETPLACE_DIR="$HOME/.aisuite/marketplaces/aisuite/plugins/code-outline"
+    if [ -d "$AISUITE_MARKETPLACE_DIR" ] && [ -d "$SCRIPT_DIR/rules" ]; then
+        if [ ! -e "$AISUITE_MARKETPLACE_DIR/rules" ]; then
+            if ln -s "$SCRIPT_DIR/rules" "$AISUITE_MARKETPLACE_DIR/rules" 2>/dev/null; then
+                echo -e "   ${GREEN}✅${NC} Rules symlinked for AI Suite plugin view"
+                MODIFIED_FILES+=("$AISUITE_MARKETPLACE_DIR/rules")
+            fi
+        fi
     fi
     echo ""
 fi
@@ -331,6 +343,24 @@ elif [ -d "$HOME/.cursor" ]; then
     echo ""
 else
     echo -e "${YELLOW}⚠${NC}  Cursor not found (skipping)"
+    echo ""
+fi
+
+###############################################################################
+# Cursor Rule (usage instruction for the AI agent)
+###############################################################################
+CURSOR_RULE_FILE="$HOME/.cursor/rules/code-outline.mdc"
+
+if [ -d "$HOME/.cursor" ]; then
+    if [ -f "$CURSOR_RULE_FILE" ]; then
+        echo -e "   ${BLUE}ℹ️${NC}  Cursor rule already installed (skipping)"
+    else
+        echo "   Installing Cursor usage rule..."
+        mkdir -p "$HOME/.cursor/rules"
+        cp "$TEMPLATE_DIR/cursor-rule.mdc" "$CURSOR_RULE_FILE"
+        echo -e "   ${GREEN}✅${NC} Cursor rule installed (~/.cursor/rules/code-outline.mdc)"
+        MODIFIED_FILES+=("$CURSOR_RULE_FILE")
+    fi
     echo ""
 fi
 

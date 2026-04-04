@@ -33,6 +33,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
   CallToolRequestSchema,
+  InitializeRequestSchema,
   ListToolsRequestSchema,
   ListResourcesRequestSchema,
   ReadResourceRequestSchema,
@@ -43,6 +44,14 @@ import { CallGraphAnalyzer } from './call-graph-analyzer.js';
 // Initialize outline generator and call graph analyzer
 const generator = new OutlineGenerator();
 const callGraphAnalyzer = new CallGraphAnalyzer();
+
+const SERVER_INSTRUCTIONS = `For source files (.java, .py, .js, .jsx, .ts, .tsx, .go) over 200 lines, ALWAYS use code-outline tools:
+- Use get_outline BEFORE reading large files to understand structure (classes, methods, fields, line numbers)
+- Use extract_lines instead of Read with offset/limit for targeted line ranges
+- Use search_code instead of Grep when looking for methods/classes within a specific file
+- Use analyze_calls to find callers/callees of a method
+- Use get_call_chain when tracing how a method is used
+Workflow: get_outline → find line numbers → extract_lines for details. Never read an entire large source file when you can outline it first.`;
 
 // Create MCP server
 const server = new Server(
@@ -57,6 +66,21 @@ const server = new Server(
     },
   }
 );
+
+// Inject `instructions` into the MCP initialize response.
+// The MCP protocol supports this field but SDK 0.5.0 doesn't expose it.
+// Override the initialize handler to include it — clients that understand
+// `instructions` (AI Suite, Claude, Cursor) will use it automatically.
+server.setRequestHandler(InitializeRequestSchema, async (request) => {
+  server._clientCapabilities = request.params.capabilities;
+  server._clientVersion = request.params.clientInfo;
+  return {
+    protocolVersion: request.params.protocolVersion,
+    capabilities: server.getCapabilities(),
+    serverInfo: { name: 'code-outline-mcp', version: '1.0.0' },
+    instructions: SERVER_INSTRUCTIONS,
+  };
+});
 
 /**
  * List available tools

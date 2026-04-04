@@ -1,20 +1,20 @@
-# Code Outline MCP — Developer Guide
+# Code Outline MCP
 
-This project is an MCP server that provides AST-based code structure analysis.
+For source files (.java, .py, .js, .jsx, .ts, .tsx, .go) over 200 lines, ALWAYS prefer code-outline tools over reading entire files:
 
-## Architecture
+- **get_outline** before Read — returns classes, methods, fields with line numbers at ~2% token cost
+- **extract_lines** instead of Read with offset/limit — fetches only the lines you need
+- **search_code** instead of Grep when searching within a specific file
+- **analyze_calls** to find callers and callees of a function/method
+- **get_call_chain** to trace execution flow through nested calls
 
-- `src/index.js` — MCP server entry point, tool definitions
-- `src/outline-generator.js` — Outline generation, line extraction, search
-- `src/call-graph-analyzer.js` — Call graph analysis (multi-language)
-- `src/parsers/` — Language-specific tree-sitter parsers (Java, Python, JS, TS, Go)
-- `config/apply_config.cjs` — Setup/uninstall config helper (CommonJS for compatibility)
-- `config/templates/` — JSON templates with `{{VAR}}` placeholders for setup
-- `scripts/` — setup.sh, uninstall.sh, start.sh, hooks/
+Workflow: `get_outline` → identify lines of interest → `extract_lines` for details.
 
-## Key constraints
+## Development
 
-- `start.sh` must NOT change cwd — the MCP server uses `process.cwd()` to resolve file paths from AI clients.
-- Tree-sitter 0.21.x has a 32KB string parse limit — `safeParse()` in base-parser.js handles this via callback-based parsing.
-- `apply_config.cjs` uses `.cjs` extension because `package.json` has `"type": "module"`.
-- Runtime detection in scripts must check well-known paths (e.g. `~/.aisuite/bin/bun`) since bash scripts don't inherit zsh PATH.
+- `src/index.js` — MCP server entry, tool definitions
+- `src/outline-generator.js` — outline, line extraction, search
+- `src/call-graph-analyzer.js` — call graph analysis (Java, Python, JS/TS, Go)
+- `scripts/` — setup.sh, uninstall.sh, start.sh
+- `start.sh` must NOT change cwd — the server resolves file paths from `process.cwd()`
+- Tree-sitter 0.21.x has a 32KB parse limit — `safeParse()` handles this via callback parsing
