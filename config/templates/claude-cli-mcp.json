@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "code-outline": {
+      "command": "{{START_SCRIPT}}",
+      "cwd": "{{SCRIPT_DIR}}",
+      "config": { "toolLoadingStrategy": "eager" }
+    }
+  }
+}

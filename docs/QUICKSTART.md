@@ -7,7 +7,7 @@ Get up and running with Code Outline MCP server in 3 minutes!
 ## 🚀 Automated Installation (Recommended)
 
 ```bash
-git clone https://git.soma.salesforce.com/priyanshusingh/claude-code-outline-mcp.git
+git clone git@git.soma.salesforce.com:priyanshusingh/claude-code-outline-mcp.git
 cd claude-code-outline-mcp
 chmod +x ./scripts/setup.sh
 ./scripts/setup.sh
@@ -52,7 +52,7 @@ This setup is native-only.
 ### 1. Install Dependencies
 
 ```bash
-git clone https://git.soma.salesforce.com/priyanshusingh/claude-code-outline-mcp.git
+git clone git@git.soma.salesforce.com:priyanshusingh/claude-code-outline-mcp.git
 cd claude-code-outline-mcp
 
 # Using npm (recommended)

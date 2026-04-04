@@ -1,0 +1,13 @@
+{
+  "command": "{{START_SCRIPT}}",
+  "config": { "toolLoadingStrategy": "eager" },
+  "disabled": false,
+  "alwaysAllow": [
+    "get_outline",
+    "extract_lines",
+    "search_code",
+    "cache_stats",
+    "analyze_calls",
+    "get_call_chain"
+  ]
+}

@@ -1,9 +1,9 @@
 {
   "name": "code-outline",
-  "description": "MCP server providing compact code outlines to reduce Claude token usage by 10-100x when working with large codebases. Supports Java and Python files with AST-based parsing.",
+  "description": "Structural code outlines (classes, methods, fields, line numbers) for Java, Python, JavaScript, TypeScript, and Go files. Use get_outline before reading large source files.",
   "version": "1.0.0",
   "author": {
     "name": "Priyanshu Singh"
   },
-  "keywords": ["mcp", "code-outline", "ast", "java-parser", "python-parser", "claude", "token-optimization", "code-navigation"]
+  "keywords": ["mcp", "code-outline", "ast", "java", "python", "javascript", "typescript", "go", "code-navigation"]
 }

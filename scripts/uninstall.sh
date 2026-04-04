@@ -3,23 +3,53 @@
 ###############################################################################
 # Code Outline MCP Server - Uninstall Script
 #
-# This script removes the code-outline MCP server configuration from:
+# Removes the code-outline MCP server configuration from:
 # - AI Suite
 # - Claude CLI
 # - Cursor
 # - Claude Desktop
 #
 # Backups of modified files are preserved.
+# All JSON manipulation is handled by config/apply_config.cjs (vanilla Node.js).
 ###############################################################################
 
 set -e
 
-# Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
-NC='\033[0m' # No Color
+NC='\033[0m'
+
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"
+APPLY_CONFIG="$SCRIPT_DIR/config/apply_config.cjs"
+
+# Detect Node.js runtime — check PATH first, then well-known install locations.
+# Bash scripts don't source .zshrc/.bashrc, so user-installed runtimes may not
+# be on PATH even though they exist on the machine.
+detect_runtime() {
+    if command -v node &> /dev/null; then echo "node"; return; fi
+    if command -v bun  &> /dev/null; then echo "bun";  return; fi
+    local candidates=(
+        "$HOME/.aisuite/bin/bun"
+        "$HOME/.bun/bin/bun"
+        "/opt/homebrew/bin/node"
+        "/usr/local/bin/node"
+        "$HOME/.nvm/current/bin/node"
+        "$HOME/.fnm/current/bin/node"
+        "$HOME/.volta/bin/node"
+    )
+    for cmd in "${candidates[@]}"; do
+        if [ -x "$cmd" ]; then echo "$cmd"; return; fi
+    done
+    return 1
+}
+
+NODE_CMD="$(detect_runtime)" || {
+    echo -e "${RED}❌${NC} Error: Neither node nor bun found"
+    echo "   Install Node.js (https://nodejs.org/) or Bun (https://bun.sh/)"
+    exit 1
+}
 
 echo "════════════════════════════════════════════════════════════════"
 echo "Code Outline MCP Server - Uninstall"
@@ -40,38 +70,28 @@ REMOVED=()
 
 ###############################################################################
 # AI Suite Cleanup
+#
+# AI Suite tracks plugins in three places:
+#   1. ~/.aisuite/registry.json          — plugin metadata & install info
+#   2. ~/.aisuite/marketplaces/aisuite/plugins/code-outline/  — runtime dir
+#      (auto-created by AI Suite from registry; symlinks + .mcp.json)
+#   3. ~/.aisuite/hooks/  + hooks.json   — optional file-size hooks
+#
+# All three must be cleaned for a complete removal.
 ###############################################################################
 AISUITE_REGISTRY="$HOME/.aisuite/registry.json"
+AISUITE_MARKETPLACE_DIR="$HOME/.aisuite/marketplaces/aisuite/plugins/code-outline"
 
 if [ -f "$AISUITE_REGISTRY" ] && grep -q '"code-outline"' "$AISUITE_REGISTRY" 2>/dev/null; then
-    echo "🔍 Removing from AI Suite..."
-    cp "$AISUITE_REGISTRY" "$AISUITE_REGISTRY.uninstall-backup"
+    echo "🔍 Removing from AI Suite registry..."
+    "$NODE_CMD" "$APPLY_CONFIG" remove aisuite "$AISUITE_REGISTRY" && REMOVED+=("AI Suite (registry)")
+fi
 
-    python3 << 'EOF'
-import json
-import sys
-import os
-
-registry_path = os.path.expanduser("~/.aisuite/registry.json")
-try:
-    with open(registry_path, 'r') as f:
-        data = json.load(f)
-
-    if 'plugins' in data and 'code-outline' in data['plugins']:
-        del data['plugins']['code-outline']
-
-    with open(registry_path, 'w') as f:
-        json.dump(data, f, indent=2)
-
-    print("   ✅ Removed from AI Suite")
-except Exception as e:
-    print(f"   ❌ Error: {e}", file=sys.stderr)
-    sys.exit(1)
-EOF
-
-    if [ $? -eq 0 ]; then
-        REMOVED+=("AI Suite")
-    fi
+if [ -d "$AISUITE_MARKETPLACE_DIR" ]; then
+    echo "🔍 Removing AI Suite marketplace plugin..."
+    rm -rf "$AISUITE_MARKETPLACE_DIR"
+    echo "   ✅ Removed marketplace directory"
+    REMOVED+=("AI Suite (marketplace)")
 fi
 
 ###############################################################################
@@ -90,39 +110,7 @@ fi
 
 if [ -f "$AISUITE_HOOKS_JSON" ] && grep -q "check_file_size.sh" "$AISUITE_HOOKS_JSON" 2>/dev/null; then
     echo "🔍 Cleaning hooks.json..."
-    cp "$AISUITE_HOOKS_JSON" "$AISUITE_HOOKS_JSON.uninstall-backup"
-
-    python3 << 'HOOKEOF'
-import json
-import sys
-import os
-
-hooks_path = os.path.expanduser("~/.aisuite/hooks.json")
-try:
-    with open(hooks_path, 'r') as f:
-        data = json.load(f)
-
-    # Remove check_file_size.sh hook from beforeToolCall.Read
-    if 'hooks' in data and 'beforeToolCall' in data['hooks']:
-        if 'Read' in data['hooks']['beforeToolCall']:
-            read_hook = data['hooks']['beforeToolCall']['Read']
-            if isinstance(read_hook, dict) and 'check_file_size.sh' in str(read_hook.get('script', '')):
-                del data['hooks']['beforeToolCall']['Read']
-                print("   ✅ Removed from hooks.json")
-
-            # Clean up empty structures
-            if not data['hooks']['beforeToolCall']:
-                del data['hooks']['beforeToolCall']
-            if not data['hooks']:
-                del data['hooks']
-
-    with open(hooks_path, 'w') as f:
-        json.dump(data, f, indent=2)
-
-except Exception as e:
-    print(f"   ❌ Error: {e}", file=sys.stderr)
-    sys.exit(1)
-HOOKEOF
+    "$NODE_CMD" "$APPLY_CONFIG" remove-hooks "$AISUITE_HOOKS_JSON" || true
 fi
 
 ###############################################################################
@@ -141,33 +129,7 @@ fi
 
 if [ -f "$CLAUDE_SETTINGS" ] && grep -q '"code-outline@local"' "$CLAUDE_SETTINGS" 2>/dev/null; then
     echo "🔍 Removing from Claude CLI settings..."
-    cp "$CLAUDE_SETTINGS" "$CLAUDE_SETTINGS.uninstall-backup"
-
-    python3 << 'PYEOF'
-import json
-import sys
-import os
-
-settings_path = os.path.expanduser("~/.claude/settings.json")
-try:
-    with open(settings_path, 'r') as f:
-        data = json.load(f)
-
-    if 'enabledPlugins' in data and 'code-outline@local' in data['enabledPlugins']:
-        del data['enabledPlugins']['code-outline@local']
-
-    with open(settings_path, 'w') as f:
-        json.dump(data, f, indent=2)
-
-    print("   ✅ Removed from Claude CLI settings")
-except Exception as e:
-    print(f"   ❌ Error: {e}", file=sys.stderr)
-    sys.exit(1)
-PYEOF
-
-    if [ $? -eq 0 ]; then
-        REMOVED+=("Claude CLI (settings)")
-    fi
+    "$NODE_CMD" "$APPLY_CONFIG" remove claude-cli-settings "$CLAUDE_SETTINGS" && REMOVED+=("Claude CLI (settings)")
 fi
 
 ###############################################################################
@@ -177,33 +139,7 @@ CURSOR_CONFIG="$HOME/.cursor/mcp.json"
 
 if [ -f "$CURSOR_CONFIG" ] && grep -q '"code-outline"' "$CURSOR_CONFIG" 2>/dev/null; then
     echo "🔍 Removing from Cursor..."
-    cp "$CURSOR_CONFIG" "$CURSOR_CONFIG.uninstall-backup"
-
-    python3 << 'EOF'
-import json
-import sys
-import os
-
-config_path = os.path.expanduser("~/.cursor/mcp.json")
-try:
-    with open(config_path, 'r') as f:
-        data = json.load(f)
-
-    if 'mcpServers' in data and 'code-outline' in data['mcpServers']:
-        del data['mcpServers']['code-outline']
-
-    with open(config_path, 'w') as f:
-        json.dump(data, f, indent=2)
-
-    print("   ✅ Removed from Cursor")
-except Exception as e:
-    print(f"   ❌ Error: {e}", file=sys.stderr)
-    sys.exit(1)
-EOF
-
-    if [ $? -eq 0 ]; then
-        REMOVED+=("Cursor")
-    fi
+    "$NODE_CMD" "$APPLY_CONFIG" remove cursor "$CURSOR_CONFIG" && REMOVED+=("Cursor")
 fi
 
 ###############################################################################
@@ -219,37 +155,7 @@ fi
 
 if [ -f "$CLAUDE_CONFIG" ] && grep -q '"code-outline"' "$CLAUDE_CONFIG" 2>/dev/null; then
     echo "🔍 Removing from Claude Desktop..."
-    cp "$CLAUDE_CONFIG" "$CLAUDE_CONFIG.uninstall-backup"
-
-    python3 << 'EOF'
-import json
-import sys
-import os
-
-config_path = os.path.expanduser("$CLAUDE_CONFIG")
-if not config_path.startswith('/'):
-    # Handle Windows paths
-    config_path = "$CLAUDE_CONFIG"
-
-try:
-    with open(config_path, 'r') as f:
-        data = json.load(f)
-
-    if 'mcpServers' in data and 'code-outline' in data['mcpServers']:
-        del data['mcpServers']['code-outline']
-
-    with open(config_path, 'w') as f:
-        json.dump(data, f, indent=2)
-
-    print("   ✅ Removed from Claude Desktop")
-except Exception as e:
-    print(f"   ❌ Error: {e}", file=sys.stderr)
-    sys.exit(1)
-EOF
-
-    if [ $? -eq 0 ]; then
-        REMOVED+=("Claude Desktop")
-    fi
+    "$NODE_CMD" "$APPLY_CONFIG" remove claude-desktop "$CLAUDE_CONFIG" && REMOVED+=("Claude Desktop")
 fi
 
 ###############################################################################
@@ -280,7 +186,7 @@ else
     echo ""
     echo "🔄 To complete removal, restart your platform(s):"
     for platform in "${REMOVED[@]}"; do
-        if [[ "$platform" == "AI Suite" ]]; then
+        if [[ "$platform" == AI\ Suite* ]]; then
             echo "  • AI Suite: Quit and restart"
         elif [[ "$platform" == "Claude CLI"* ]]; then
             echo "  • Claude CLI: Start a new session"

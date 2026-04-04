@@ -8,6 +8,7 @@
  */
 
 import fs from 'fs/promises';
+import { existsSync, statSync } from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { JavaParser } from './parsers/java-parser.js';
@@ -40,6 +41,45 @@ export class OutlineGenerator {
   }
 
   /**
+   * Resolve and validate a file path before any I/O.
+   * Produces actionable error messages instead of bare "Invalid argument".
+   */
+  resolveAndValidate(filePath) {
+    if (!filePath || typeof filePath !== 'string') {
+      throw new Error(
+        `file_path is required (got ${filePath === undefined ? 'undefined' : JSON.stringify(filePath)})`
+      );
+    }
+
+    const cleaned = filePath.trim();
+    if (!cleaned) {
+      throw new Error('file_path is empty after trimming whitespace');
+    }
+
+    if (!path.isAbsolute(cleaned)) {
+      throw new Error(
+        `file_path must be an absolute path, got relative: "${cleaned}"\n` +
+        `  Hint: use the full path, e.g. /Users/.../project/${cleaned}`
+      );
+    }
+
+    const resolved = path.resolve(cleaned);
+
+    if (!existsSync(resolved)) {
+      throw new Error(`File not found: ${resolved}`);
+    }
+
+    const stat = statSync(resolved);
+    if (!stat.isFile()) {
+      throw new Error(
+        `Path is not a file (${stat.isDirectory() ? 'it is a directory' : 'unknown type'}): ${resolved}`
+      );
+    }
+
+    return resolved;
+  }
+
+  /**
    * Generate outline for a file
    *
    * @param {string} filePath - Path to source file
@@ -47,7 +87,7 @@ export class OutlineGenerator {
    * @returns {Promise<Object>} Outline object
    */
   async generateOutline(filePath, useCache = true) {
-    const resolvedPath = path.resolve(filePath);
+    const resolvedPath = this.resolveAndValidate(filePath);
 
     // Read file content
     const content = await fs.readFile(resolvedPath, 'utf-8');
@@ -96,7 +136,7 @@ export class OutlineGenerator {
    * @returns {Promise<Object>} Lines with metadata
    */
   async extractLines(filePath, startLine, endLine, context = 0) {
-    const resolvedPath = path.resolve(filePath);
+    const resolvedPath = this.resolveAndValidate(filePath);
     const content = await fs.readFile(resolvedPath, 'utf-8');
     const lines = content.split('\n');
 

@@ -1,0 +1,20 @@
+{
+  "source": "manual",
+  "enabled": true,
+  "install": {
+    "status": "installed",
+    "path": "{{SCRIPT_DIR}}"
+  },
+  "env": {},
+  "name": "Code Outline",
+  "command": "{{START_SCRIPT}}",
+  "config": { "toolLoadingStrategy": "eager" },
+  "alwaysAllow": [
+    "get_outline",
+    "extract_lines",
+    "search_code",
+    "cache_stats",
+    "analyze_calls",
+    "get_call_chain"
+  ]
+}

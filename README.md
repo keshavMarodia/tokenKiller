@@ -59,6 +59,20 @@ Claude: "Let me get an outline of DataProcessor.java"
 claude-code-outline-mcp/
 ├── README.md                    # This file
 ├── package.json                 # Node.js dependencies
+├── config/
+│   ├── apply_config.cjs        # Config helper (vanilla Node.js, no deps)
+│   └── templates/              # JSON config templates per platform
+│       ├── aisuite-plugin.json
+│       ├── aisuite-hooks.json
+│       ├── claude-cli-plugin.json
+│       ├── claude-cli-mcp.json
+│       ├── claude-cli-settings.json
+│       ├── cursor-mcp.json
+│       └── claude-desktop-mcp.json
+├── scripts/
+│   ├── setup.sh                # Automated setup for all platforms
+│   ├── uninstall.sh            # Clean removal from all platforms
+│   └── start.sh                # MCP server launcher
 ├── src/
 │   ├── index.js                # MCP server entry point
 │   ├── outline-generator.js    # Main orchestrator
@@ -78,7 +92,7 @@ claude-code-outline-mcp/
 ### Quick Install (Recommended)
 
 ```bash
-git clone https://git.soma.salesforce.com/priyanshusingh/claude-code-outline-mcp.git
+git clone git@git.soma.salesforce.com:priyanshusingh/claude-code-outline-mcp.git
 cd claude-code-outline-mcp
 chmod +x ./scripts/setup.sh
 ./scripts/setup.sh
