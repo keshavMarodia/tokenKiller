@@ -27,12 +27,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/yourusername/claude-code-outline-mcp.git"
+    "url": "https://git.soma.salesforce.com/priyanshusingh/claude-code-outline-mcp.git"
   },
   "bugs": {
-    "url": "https://github.com/yourusername/claude-code-outline-mcp/issues"
+    "url": "https://git.soma.salesforce.com/priyanshusingh/claude-code-outline-mcp/issues"
   },
-  "homepage": "https://github.com/yourusername/claude-code-outline-mcp#readme",
+  "homepage": "https://git.soma.salesforce.com/priyanshusingh/claude-code-outline-mcp#readme",
   "author": "Priyanshu Singh",
   "license": "MIT",
   "dependencies": {

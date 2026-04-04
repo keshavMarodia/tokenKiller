@@ -75,6 +75,57 @@ EOF
 fi
 
 ###############################################################################
+# AI Suite Hooks Cleanup
+###############################################################################
+AISUITE_HOOKS_DIR="$HOME/.aisuite/hooks"
+AISUITE_HOOKS_JSON="$HOME/.aisuite/hooks.json"
+HOOK_SCRIPT="$AISUITE_HOOKS_DIR/check_file_size.sh"
+
+if [ -f "$HOOK_SCRIPT" ]; then
+    echo "🔍 Removing AI Suite hooks..."
+    rm -f "$HOOK_SCRIPT"
+    echo "   ✅ Removed hook script"
+    REMOVED+=("AI Suite (hooks)")
+fi
+
+if [ -f "$AISUITE_HOOKS_JSON" ] && grep -q "check_file_size.sh" "$AISUITE_HOOKS_JSON" 2>/dev/null; then
+    echo "🔍 Cleaning hooks.json..."
+    cp "$AISUITE_HOOKS_JSON" "$AISUITE_HOOKS_JSON.uninstall-backup"
+
+    python3 << 'HOOKEOF'
+import json
+import sys
+import os
+
+hooks_path = os.path.expanduser("~/.aisuite/hooks.json")
+try:
+    with open(hooks_path, 'r') as f:
+        data = json.load(f)
+
+    # Remove check_file_size.sh hook from beforeToolCall.Read
+    if 'hooks' in data and 'beforeToolCall' in data['hooks']:
+        if 'Read' in data['hooks']['beforeToolCall']:
+            read_hook = data['hooks']['beforeToolCall']['Read']
+            if isinstance(read_hook, dict) and 'check_file_size.sh' in str(read_hook.get('script', '')):
+                del data['hooks']['beforeToolCall']['Read']
+                print("   ✅ Removed from hooks.json")
+
+            # Clean up empty structures
+            if not data['hooks']['beforeToolCall']:
+                del data['hooks']['beforeToolCall']
+            if not data['hooks']:
+                del data['hooks']
+
+    with open(hooks_path, 'w') as f:
+        json.dump(data, f, indent=2)
+
+except Exception as e:
+    print(f"   ❌ Error: {e}", file=sys.stderr)
+    sys.exit(1)
+HOOKEOF
+fi
+
+###############################################################################
 # Claude CLI (Standalone) Cleanup
 ###############################################################################
 CLAUDE_CLI_DIR="$HOME/.claude"
@@ -222,6 +273,7 @@ else
     echo ""
     echo "📋 Backups located at:"
     [ -f "$AISUITE_REGISTRY.uninstall-backup" ] && echo "  • $AISUITE_REGISTRY.uninstall-backup"
+    [ -f "$AISUITE_HOOKS_JSON.uninstall-backup" ] && echo "  • $AISUITE_HOOKS_JSON.uninstall-backup"
     [ -f "$CLAUDE_SETTINGS.uninstall-backup" ] && echo "  • $CLAUDE_SETTINGS.uninstall-backup"
     [ -f "$CURSOR_CONFIG.uninstall-backup" ] && echo "  • $CURSOR_CONFIG.uninstall-backup"
     [ -f "$CLAUDE_CONFIG.uninstall-backup" ] && echo "  • $CLAUDE_CONFIG.uninstall-backup"

@@ -7,7 +7,7 @@ Get up and running with Code Outline MCP server in 3 minutes!
 ## 🚀 Automated Installation (Recommended)
 
 ```bash
-git clone git@git.soma.salesforce.com:priyanshusingh/claude-code-outline-mcp.git
+git clone https://git.soma.salesforce.com/priyanshusingh/claude-code-outline-mcp.git
 cd claude-code-outline-mcp
 chmod +x ./scripts/setup.sh
 ./scripts/setup.sh
@@ -30,13 +30,29 @@ If you prefer manual setup or the automated script didn't work. You can ask clau
 
 ### Prerequisites
 
-- **Node.js** ≥ 18.0.0 OR **Bun** ≥ 1.0.0
+**Choose ONE of:**
+- **Node.js** ≥ 18.0.0 OR **Bun** ≥ 1.0.0 - Native installation
+
+**Plus:**
 - One or more of: AI Suite, Claude CLI, Cursor, or Claude Desktop
+
+### Installation Mode
+
+This setup is native-only.
+
+**Pros:**
+- ✅ Faster startup
+
+**Cons:**
+- ❌ Requires Node.js or Bun
+- ❌ Dependency management on host
+
+**Setup:**
 
 ### 1. Install Dependencies
 
 ```bash
-git clone git@git.soma.salesforce.com:priyanshusingh/claude-code-outline-mcp.git
+git clone https://git.soma.salesforce.com/priyanshusingh/claude-code-outline-mcp.git
 cd claude-code-outline-mcp
 
 # Using npm (recommended)
@@ -59,8 +75,6 @@ chmod +x ./scripts/uninstall.sh
 
 **Edit:** `~/.aisuite/registry.json`
 
-Add this to the `plugins` section:
-
 ```json
 {
   "plugins": {
@@ -75,7 +89,8 @@ Add this to the `plugins` section:
       "name": "Code Outline",
       "mcpServer": {
         "type": "local",
-        "command": "./scripts/start.sh"
+        "command": "./scripts/start.sh",
+        "alwaysAllow": ["get_outline", "extract_lines", "search_code", "cache_stats", "analyze_calls", "get_call_chain"]
       }
     }
   }
@@ -153,7 +168,8 @@ mkdir -p ~/.claude/plugins/marketplaces/local/code-outline
 {
   "mcpServers": {
     "code-outline": {
-      "command": "/absolute/path/to/claude-code-outline-mcp/scripts/start.sh"
+      "command": "/absolute/path/to/claude-code-outline-mcp/scripts/start.sh",
+      "autoApprove": ["get_outline", "extract_lines", "search_code", "cache_stats", "analyze_calls", "get_call_chain"]
     }
   }
 }
@@ -171,13 +187,13 @@ mkdir -p ~/.claude/plugins/marketplaces/local/code-outline
 - **Linux:** `~/.config/Claude/claude_desktop_config.json`
 - **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
 
-**Config:**
-
 ```json
 {
   "mcpServers": {
     "code-outline": {
-      "command": "/absolute/path/to/claude-code-outline-mcp/scripts/start.sh"
+      "command": "/absolute/path/to/claude-code-outline-mcp/scripts/start.sh",
+      "disabled": false,
+      "alwaysAllow": ["get_outline", "extract_lines", "search_code", "cache_stats", "analyze_calls", "get_call_chain"]
     }
   }
 }
@@ -324,7 +340,7 @@ Press Ctrl+C to stop.
 ## 🆘 Getting Help
 
 - Check the [README.md](../README.md) troubleshooting section
-- Open an issue on GitHub
+- Open an issue at https://git.soma.salesforce.com/priyanshusingh/claude-code-outline-mcp/issues
 - Review the code in `src/` directory
 
 ---

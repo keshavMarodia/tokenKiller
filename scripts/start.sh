@@ -1,5 +1,6 @@
 #!/bin/bash
-cd "$(dirname "$0")"
+# Change to project root (parent of scripts/)
+cd "$(dirname "$0")/.."
 # Try node first, fall back to bun
 if command -v node &> /dev/null; then
     exec node src/index.js

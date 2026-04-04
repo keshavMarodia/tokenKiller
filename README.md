@@ -78,7 +78,7 @@ claude-code-outline-mcp/
 ### Quick Install (Recommended)
 
 ```bash
-git clone git@git.soma.salesforce.com:priyanshusingh/claude-code-outline-mcp.git
+git clone https://git.soma.salesforce.com/priyanshusingh/claude-code-outline-mcp.git
 cd claude-code-outline-mcp
 chmod +x ./scripts/setup.sh
 ./scripts/setup.sh
@@ -110,8 +110,12 @@ See [docs/QUICKSTART.md](docs/QUICKSTART.md) for detailed manual installation in
 
 ### Prerequisites
 
-- **Node.js** ≥ 18.0.0 OR **Bun** ≥ 1.0.0
+**Choose ONE of:**
+- **Node.js** ≥ 18.0.0 OR **Bun** ≥ 1.0.0 - Native installation
+
+**Plus:**
 - One or more of: AI Suite, Claude CLI, Cursor, or Claude Desktop
+
 
 ## 🔧 Configuration
 
@@ -146,7 +150,7 @@ The setup script handles basic configuration automatically. For manual setup, se
 
 > "Please prefer using code-outline MCP tools to optimize token usage for large files."
 
-That's it! The agent will then use `get_outline`, `extract_lines`, `search_code`, and `analyze_calls` automatically.
+That's it! The agent will then use `get_outline`, `extract_lines`, `search_code`, `analyze_calls`, `get_call_chain`, and `cache_stats` automatically.
 
 ## 🤖 How AI Agents (Claude, Cursor) Discover and Use These Tools
 
@@ -199,6 +203,8 @@ Expected response should include:
 - ✅ `extract_lines` - Extract specific line ranges  
 - ✅ `search_code` - Search for methods/classes by name
 - ✅ `cache_stats` - View MCP server statistics
+- ✅ `analyze_calls` - Analyze function call relationships
+- ✅ `get_call_chain` - Trace function execution flow
 
 ### Tool Selection Logic
 
@@ -521,6 +527,6 @@ Special thanks to the open source community for the amazing tools that made this
 
 ---
 
-**Made with ❤️ by [Priyanshu Singh](https://github.com/yourusername)**
+**Made with ❤️ by [Priyanshu Singh](https://git.soma.salesforce.com/priyanshusingh)**
 
 *Reducing AI token usage by 10-100x, one codebase at a time.* 🚀

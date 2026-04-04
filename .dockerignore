@@ -1,0 +1,12 @@
+node_modules
+docs
+examples
+*.md
+.git
+.gitignore
+.DS_Store
+*.log
+test-output
+package-lock.json
+bun.lockb
+bun.lock

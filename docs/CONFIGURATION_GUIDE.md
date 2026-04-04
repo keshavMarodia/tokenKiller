@@ -506,7 +506,7 @@ If missing, ensure you're running the latest version of the server.
 For more information, see:
 - [README.md](../README.md) - General usage
 - [QUICKSTART.md](QUICKSTART.md) - Installation guide
-- [GitHub Issues](https://github.com/yourusername/code-outline-mcp/issues) - Report problems
+- [Git Issues](https://git.soma.salesforce.com/priyanshusingh/claude-code-outline-mcp/issues) - Report problems
 
 ---
 

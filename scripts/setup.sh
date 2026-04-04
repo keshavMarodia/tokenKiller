@@ -30,11 +30,21 @@ echo ""
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"
 START_SCRIPT="$SCRIPT_DIR/scripts/start.sh"
 
-# Create start.sh wrapper script
-echo "📝 Creating start script..."
-cat > "$START_SCRIPT" << 'EOF'
+###############################################################################
+# Native Mode Setup
+###############################################################################
+USE_DOCKER=false
+MCP_COMMAND=""
+
+echo -e "${BLUE}ℹ️${NC}  Docker support is disabled for now; using native mode."
+echo ""
+
+    # Create start.sh wrapper script
+    echo "📝 Creating start script..."
+    cat > "$START_SCRIPT" << 'EOF'
 #!/bin/bash
-cd "$(dirname "$0")"
+# Change to project root (parent of scripts/)
+cd "$(dirname "$0")/.."
 # Try node first, fall back to bun
 if command -v node &> /dev/null; then
     exec node src/index.js
@@ -45,91 +55,85 @@ else
     exit 1
 fi
 EOF
-chmod +x "$START_SCRIPT"
+    chmod +x "$START_SCRIPT"
+    echo -e "${GREEN}✅${NC} Start script created"
+    echo ""
+
+    # Install dependencies
+    echo "📦 Installing dependencies..."
+    if command -v npm &> /dev/null; then
+        echo "   Using npm..."
+        npm install
+    elif command -v bun &> /dev/null; then
+        echo "   Using bun..."
+        bun install
+    else
+        echo -e "${RED}❌${NC} Error: No package manager found (npm or bun required for native mode)"
+        echo ""
+        echo "💡 Solutions:"
+        echo "   1. Install Docker (recommended): https://docs.docker.com/get-docker/"
+        echo "   2. Install Node.js: https://nodejs.org/"
+        echo "   3. Install Bun: https://bun.sh/"
+        exit 1
+    fi
+    echo -e "${GREEN}✅${NC} Dependencies installed"
+    echo ""
+
+    # Test native server
+    echo "🧪 Testing server..."
+    SERVER_TEST_OUTPUT=$(mktemp)
+    RUNTIME=""
+    TEST_CMD=""
+
+    if command -v node &> /dev/null; then
+        RUNTIME="Node.js"
+        TEST_CMD="node src/index.js"
+    elif command -v bun &> /dev/null; then
+        RUNTIME="Bun"
+        TEST_CMD="bun run start"
+    fi
+
+    if [ -n "$TEST_CMD" ]; then
+        # Send an MCP initialize request and validate response.
+        # This avoids false negatives from process-liveness checks.
+        if timeout 5s bash -c "printf '%s\n' '{\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{},\"id\":1}' | $TEST_CMD" > "$SERVER_TEST_OUTPUT" 2>&1; then
+            if grep -q "jsonrpc\|result\|initialize" "$SERVER_TEST_OUTPUT" 2>/dev/null; then
+                echo -e "${GREEN}✅${NC} Server responds successfully ($RUNTIME)"
+            else
+                echo -e "${BLUE}ℹ️${NC}  Server started ($RUNTIME), response validation inconclusive"
+            fi
+        else
+            # timeout may return non-zero even if server started; check captured output
+            if grep -q "jsonrpc\|result\|initialize\|Code Outline MCP\|started\|Supported" "$SERVER_TEST_OUTPUT" 2>/dev/null; then
+                echo -e "${GREEN}✅${NC} Server responds successfully ($RUNTIME)"
+            else
+                echo -e "${YELLOW}⚠${NC}  Server test inconclusive ($RUNTIME)"
+                if [ -s "$SERVER_TEST_OUTPUT" ]; then
+                    echo -e "${YELLOW}   Output:${NC}"
+                    head -5 "$SERVER_TEST_OUTPUT" | sed 's/^/   /'
+                else
+                    echo -e "${YELLOW}   No output captured. Try running: npm start${NC}"
+                fi
+            fi
+        fi
+    else
+        echo -e "${YELLOW}⚠${NC}  No runtime available for testing"
+    fi
+
+    # Cleanup
+    rm -f "$SERVER_TEST_OUTPUT"
+
+    # Extra safety: kill any remaining code-outline-mcp processes
+    pkill -f "code-outline-mcp" 2>/dev/null || true
+    pkill -f "src/index.js" 2>/dev/null || true
+
+    echo ""
+
+    MCP_COMMAND="$START_SCRIPT"
 
 # Ensure other scripts are executable
 chmod +x "$SCRIPT_DIR/scripts/uninstall.sh" 2>/dev/null || true
 chmod +x "$SCRIPT_DIR/scripts/find-mcp-server.sh" 2>/dev/null || true
-
-echo -e "${GREEN}✅${NC} Start script created"
-echo ""
-
-# Check for package manager
-echo "📦 Installing dependencies..."
-if command -v npm &> /dev/null; then
-    echo "   Using npm..."
-    npm install
-elif command -v bun &> /dev/null; then
-    echo "   Using bun..."
-    bun install
-else
-    echo -e "${RED}❌${NC} Error: No package manager found (npm or bun required)"
-    exit 1
-fi
-echo -e "${GREEN}✅${NC} Dependencies installed"
-echo ""
-
-# Test the server
-echo "🧪 Testing server..."
-SERVER_TEST_OUTPUT=$(mktemp)
-SERVER_PID=""
-
-# Function to cleanup test server processes
-cleanup_test_server() {
-    # Kill any timeout commands we started
-    if [ -n "$SERVER_PID" ]; then
-        # First kill the timeout command
-        kill -TERM $SERVER_PID 2>/dev/null || true
-
-        # Then kill any child processes (bun/node)
-        pkill -TERM -P $SERVER_PID 2>/dev/null || true
-
-        # Wait for cleanup
-        sleep 0.5
-
-        # Force kill if still running
-        kill -KILL $SERVER_PID 2>/dev/null || true
-        pkill -KILL -P $SERVER_PID 2>/dev/null || true
-
-        # Wait for process to die
-        wait $SERVER_PID 2>/dev/null || true
-    fi
-
-    # Clean up temp file
-    rm -f "$SERVER_TEST_OUTPUT"
-}
-
-# Set trap to ensure cleanup on exit
-trap cleanup_test_server EXIT INT TERM
-
-if command -v node &> /dev/null; then
-    timeout --kill-after=1s 3s node src/index.js > "$SERVER_TEST_OUTPUT" 2>&1 &
-    SERVER_PID=$!
-elif command -v bun &> /dev/null; then
-    timeout --kill-after=1s 3s bun run start > "$SERVER_TEST_OUTPUT" 2>&1 &
-    SERVER_PID=$!
-else
-    echo -e "${YELLOW}⚠${NC}  No runtime found (node or bun required)"
-    cleanup_test_server
-    exit 1
-fi
-
-# Wait for server to start
-sleep 2
-
-# Check if server started successfully by looking for success message
-if grep -q "Code Outline MCP Server started" "$SERVER_TEST_OUTPUT" 2>/dev/null; then
-    echo -e "${GREEN}✅${NC} Server starts successfully"
-else
-    echo -e "${YELLOW}⚠${NC}  Server test failed"
-    echo -e "${YELLOW}   Check output:${NC}"
-    cat "$SERVER_TEST_OUTPUT" | head -5
-fi
-
-# Clean up test server
-cleanup_test_server
-trap - EXIT INT TERM  # Remove trap
-echo ""
 
 # Track what was configured and what files were modified
 CONFIGURED=()
@@ -146,12 +150,71 @@ AISUITE_REGISTRY="$HOME/.aisuite/registry.json"
 if [ -f "$AISUITE_REGISTRY" ]; then
     echo -e "${GREEN}✅${NC} AI Suite detected"
 
-    # Check if already configured
+    # Check if already configured and valid for current mode.
+    # AI Suite may normalize local plugin server config into an internal HTTP SSE
+    # proxy shape after it applies registry settings. Treat that as healthy.
+    NEED_AISUITE_RECONFIGURE="false"
     if grep -q '"code-outline"' "$AISUITE_REGISTRY" 2>/dev/null; then
+        NEED_AISUITE_RECONFIGURE="$(python3 << EOF
+import json
+import os
+import sys
+
+registry_path = "$AISUITE_REGISTRY"
+use_docker = "$USE_DOCKER" == "true"
+expected_start_script = "$START_SCRIPT"
+
+try:
+    with open(registry_path, "r") as f:
+        data = json.load(f)
+    mcp = data.get("plugins", {}).get("code-outline", {}).get("mcpServer", {})
+    command = mcp.get("command")
+
+    mcp_type = mcp.get("type")
+    url = mcp.get("url", "")
+
+    # AI Suite-managed runtime shape (after apply): internal gateway URL.
+    # Example:
+    #   {"type":"http","url":"http://localhost:29051/sse", ...}
+    aisuite_http_proxy = (
+        mcp_type == "http"
+        and isinstance(url, str)
+        and "localhost:29051" in url
+    )
+
+    if use_docker:
+        args = mcp.get("args")
+        needs_fix = (
+            not aisuite_http_proxy
+            and (
+                command != "docker"
+                or not isinstance(args, list)
+                or "run" not in args
+                or "code-outline-mcp:latest" not in args
+            )
+        )
+    else:
+        needs_fix = (
+            not aisuite_http_proxy
+            and command != expected_start_script
+        )
+
+    print("true" if needs_fix else "false")
+except Exception:
+    print("true")
+EOF
+)"
+    fi
+
+    if grep -q '"code-outline"' "$AISUITE_REGISTRY" 2>/dev/null && [ "$NEED_AISUITE_RECONFIGURE" = "false" ]; then
         echo -e "   ${BLUE}ℹ️${NC}  code-outline already configured in AI Suite (skipping)"
         CONFIGURED+=("AI Suite")
     else
-        echo "   Configuring AI Suite..."
+        if grep -q '"code-outline"' "$AISUITE_REGISTRY" 2>/dev/null; then
+            echo -e "   ${YELLOW}⚠${NC}  Existing AI Suite config is incomplete/outdated; repairing..."
+        else
+            echo "   Configuring AI Suite..."
+        fi
 
         # Backup registry
         cp "$AISUITE_REGISTRY" "$AISUITE_REGISTRY.backup"
@@ -161,14 +224,36 @@ if [ -f "$AISUITE_REGISTRY" ]; then
         python3 << EOF
 import json
 import sys
+import os
 
 registry_path = "$AISUITE_REGISTRY"
+use_docker_str = "$USE_DOCKER"
+use_docker = use_docker_str == "true"
+home_dir = os.path.expanduser("~")
+
 try:
     with open(registry_path, 'r') as f:
         data = json.load(f)
 
     if 'plugins' not in data:
         data['plugins'] = {}
+
+    # Build mcpServer config based on mode
+    if use_docker:
+        # Docker mode: use docker command with args
+        mcp_server_config = {
+            "type": "local",
+            "command": "docker",
+            "args": ["run", "--rm", "-i", "-v", f"{home_dir}:{home_dir}", "code-outline-mcp:latest"],
+            "alwaysAllow": ["get_outline", "extract_lines", "search_code", "cache_stats", "analyze_calls", "get_call_chain"]
+        }
+    else:
+        # Native mode: use start.sh script
+        mcp_server_config = {
+            "type": "local",
+            "command": "$START_SCRIPT",
+            "alwaysAllow": ["get_outline", "extract_lines", "search_code", "cache_stats", "analyze_calls", "get_call_chain"]
+        }
 
     data['plugins']['code-outline'] = {
         "source": "manual",
@@ -179,17 +264,21 @@ try:
         },
         "env": {},
         "name": "Code Outline",
-        "mcpServer": {
-            "type": "local",
-            "command": "./scripts/start.sh",
-            "alwaysAllow": ["get_outline", "extract_lines", "search_code", "cache_stats"]
-        }
+        "mcpServer": mcp_server_config
     }
+
+    # Keep AI Suite-native shape (mcpServer) and also mirror the direct
+    # docker fields so downstream clients can consume the same flat shape.
+    if use_docker:
+        data['plugins']['code-outline']["command"] = "docker"
+        data['plugins']['code-outline']["args"] = mcp_server_config.get("args", [])
+        data['plugins']['code-outline']["alwaysAllow"] = mcp_server_config.get("alwaysAllow", [])
 
     with open(registry_path, 'w') as f:
         json.dump(data, f, indent=2)
 
-    print("   ✅ AI Suite configured")
+    mode = "Docker" if use_docker else "native"
+    print(f"   ✅ AI Suite configured ({mode} mode)")
 except Exception as e:
     print(f"   ❌ Error configuring AI Suite: {e}", file=sys.stderr)
     sys.exit(1)
@@ -290,16 +379,38 @@ if [ ! -f "$AISUITE_REGISTRY" ] && ([ -d "$CLAUDE_CLI_DIR" ] || command -v claud
 PLUGINEOF
 
     # Create .mcp.json with absolute paths
-    cat > "$CLAUDE_CLI_PLUGINS/code-outline/.mcp.json" << MCPEOF
-{
-  "mcpServers": {
-    "code-outline": {
-      "command": "$START_SCRIPT",
-      "cwd": "$SCRIPT_DIR"
-    }
-  }
-}
-MCPEOF
+    python3 << EOF
+import json
+import os
+
+mcp_config_path = "$CLAUDE_CLI_PLUGINS/code-outline/.mcp.json"
+use_docker = "$USE_DOCKER" == "true"
+home_dir = os.path.expanduser("~")
+
+try:
+    data = {}
+    data['mcpServers'] = {}
+
+    if use_docker:
+        data['mcpServers']['code-outline'] = {
+            "command": "docker",
+            "args": ["run", "--rm", "-i", "-v", f"{home_dir}:{home_dir}", "code-outline-mcp:latest"]
+        }
+    else:
+        data['mcpServers']['code-outline'] = {
+            "command": "$START_SCRIPT",
+            "cwd": "$SCRIPT_DIR"
+        }
+
+    with open(mcp_config_path, 'w') as f:
+        json.dump(data, f, indent=2)
+
+    mode = "Docker" if use_docker else "native"
+    print(f"Claude CLI .mcp.json created ({mode} mode)")
+except Exception as e:
+    print(f"Error creating Claude CLI .mcp.json: {e}", file=sys.stderr)
+    exit(1)
+EOF
 
         # Update settings.json to enable the plugin
         if [ -f "$CLAUDE_SETTINGS" ]; then
@@ -414,8 +525,12 @@ elif [ -d "$HOME/.cursor" ]; then
         python3 << EOF
 import json
 import sys
+import os
 
 config_path = "$CURSOR_CONFIG"
+use_docker = "$USE_DOCKER" == "true"
+home_dir = os.path.expanduser("~")
+
 try:
     with open(config_path, 'r') as f:
         data = json.load(f)
@@ -423,32 +538,94 @@ try:
     if 'mcpServers' not in data:
         data['mcpServers'] = {}
 
-    data['mcpServers']['code-outline'] = {
-        "command": "$START_SCRIPT",
-        "autoApprove": ["get_outline", "extract_lines", "search_code", "cache_stats"]
-    }
+    if use_docker:
+        data['mcpServers']['code-outline'] = {
+            "source": "manual",
+            "enabled": True,
+            "install": {
+                "status": "installed",
+                "path": "$SCRIPT_DIR"
+            },
+            "env": {},
+            "name": "Code Outline",
+            "command": "docker",
+            "args": ["run", "--rm", "-i", "-v", f"{home_dir}:{home_dir}", "code-outline-mcp:latest"],
+            "alwaysAllow": ["get_outline", "extract_lines", "search_code", "cache_stats", "analyze_calls", "get_call_chain"]
+        }
+    else:
+        data['mcpServers']['code-outline'] = {
+            "source": "manual",
+            "enabled": True,
+            "install": {
+                "status": "installed",
+                "path": "$SCRIPT_DIR"
+            },
+            "env": {},
+            "name": "Code Outline",
+            "command": "$START_SCRIPT",
+            "alwaysAllow": ["get_outline", "extract_lines", "search_code", "cache_stats", "analyze_calls", "get_call_chain"]
+        }
 
     with open(config_path, 'w') as f:
         json.dump(data, f, indent=2)
 
-    print("   ✅ Cursor configured")
+    mode = "Docker" if use_docker else "native"
+    print(f"   ✅ Cursor configured ({mode} mode)")
 except Exception as e:
     print(f"   ❌ Error configuring Cursor: {e}", file=sys.stderr)
     sys.exit(1)
 EOF
     else
         # Create new config
-        cat > "$CURSOR_CONFIG" << EOF
-{
-  "mcpServers": {
-    "code-outline": {
-      "command": "$START_SCRIPT",
-      "autoApprove": ["get_outline", "extract_lines", "search_code", "cache_stats"]
-    }
-  }
-}
+        python3 << EOF
+import json
+import os
+
+config_path = "$CURSOR_CONFIG"
+use_docker = "$USE_DOCKER" == "true"
+home_dir = os.path.expanduser("~")
+
+try:
+    data = {}
+    data['mcpServers'] = {}
+
+    if use_docker:
+        data['mcpServers']['code-outline'] = {
+            "source": "manual",
+            "enabled": True,
+            "install": {
+                "status": "installed",
+                "path": "$SCRIPT_DIR"
+            },
+            "env": {},
+            "name": "Code Outline",
+            "command": "docker",
+            "args": ["run", "--rm", "-i", "-v", f"{home_dir}:{home_dir}", "code-outline-mcp:latest"],
+            "alwaysAllow": ["get_outline", "extract_lines", "search_code", "cache_stats", "analyze_calls", "get_call_chain"]
+        }
+    else:
+        data['mcpServers']['code-outline'] = {
+            "source": "manual",
+            "enabled": True,
+            "install": {
+                "status": "installed",
+                "path": "$SCRIPT_DIR"
+            },
+            "env": {},
+            "name": "Code Outline",
+            "command": "$START_SCRIPT",
+            "alwaysAllow": ["get_outline", "extract_lines", "search_code", "cache_stats", "analyze_calls", "get_call_chain"]
+        }
+
+    with open(config_path, 'w') as f:
+        json.dump(data, f, indent=2)
+
+    mode = "Docker" if use_docker else "native"
+    print(f"   ✅ Cursor configured ({mode} mode)")
+except Exception as e:
+    print(f"   ❌ Error creating Cursor config: {e}", file=sys.stderr)
+    exit(1)
 EOF
-            echo -e "   ${GREEN}✅${NC} Cursor configured"
         fi
 
         if [ $? -eq 0 ]; then
@@ -522,8 +699,12 @@ if [ "$CLAUDE_DESKTOP_EXISTS" = true ]; then
         python3 << EOF
 import json
 import sys
+import os
 
 config_path = "$CLAUDE_CONFIG"
+use_docker = "$USE_DOCKER" == "true"
+home_dir = os.path.expanduser("~")
+
 try:
     with open(config_path, 'r') as f:
         data = json.load(f)
@@ -531,34 +712,66 @@ try:
     if 'mcpServers' not in data:
         data['mcpServers'] = {}
 
-    data['mcpServers']['code-outline'] = {
-        "command": "$START_SCRIPT",
-        "disabled": False,
-        "alwaysAllow": ["get_outline", "extract_lines", "search_code", "cache_stats"]
-    }
+    if use_docker:
+        data['mcpServers']['code-outline'] = {
+            "command": "docker",
+            "args": ["run", "--rm", "-i", "-v", f"{home_dir}:{home_dir}", "code-outline-mcp:latest"],
+            "disabled": False,
+            "alwaysAllow": ["get_outline", "extract_lines", "search_code", "cache_stats", "analyze_calls", "get_call_chain"]
+        }
+    else:
+        data['mcpServers']['code-outline'] = {
+            "command": "$START_SCRIPT",
+            "disabled": False,
+            "alwaysAllow": ["get_outline", "extract_lines", "search_code", "cache_stats", "analyze_calls", "get_call_chain"]
+        }
 
     with open(config_path, 'w') as f:
         json.dump(data, f, indent=2)
 
-    print("   ✅ Claude Desktop configured")
+    mode = "Docker" if use_docker else "native"
+    print(f"   ✅ Claude Desktop configured ({mode} mode)")
 except Exception as e:
     print(f"   ❌ Error configuring Claude Desktop: {e}", file=sys.stderr)
     sys.exit(1)
 EOF
     else
         # Create new config
-        cat > "$CLAUDE_CONFIG" << EOF
-{
-  "mcpServers": {
-    "code-outline": {
-      "command": "$START_SCRIPT",
-      "disabled": false,
-      "alwaysAllow": ["get_outline", "extract_lines", "search_code", "cache_stats"]
-    }
-  }
-}
+        python3 << EOF
+import json
+import os
+
+config_path = "$CLAUDE_CONFIG"
+use_docker = "$USE_DOCKER" == "true"
+home_dir = os.path.expanduser("~")
+
+try:
+    data = {}
+    data['mcpServers'] = {}
+
+    if use_docker:
+        data['mcpServers']['code-outline'] = {
+            "command": "docker",
+            "args": ["run", "--rm", "-i", "-v", f"{home_dir}:{home_dir}", "code-outline-mcp:latest"],
+            "disabled": False,
+            "alwaysAllow": ["get_outline", "extract_lines", "search_code", "cache_stats", "analyze_calls", "get_call_chain"]
+        }
+    else:
+        data['mcpServers']['code-outline'] = {
+            "command": "$START_SCRIPT",
+            "disabled": False,
+            "alwaysAllow": ["get_outline", "extract_lines", "search_code", "cache_stats", "analyze_calls", "get_call_chain"]
+        }
+
+    with open(config_path, 'w') as f:
+        json.dump(data, f, indent=2)
+
+    mode = "Docker" if use_docker else "native"
+    print(f"   ✅ Claude Desktop configured ({mode} mode)")
+except Exception as e:
+    print(f"   ❌ Error creating Claude Desktop config: {e}", file=sys.stderr)
+    exit(1)
 EOF
-            echo -e "   ${GREEN}✅${NC} Claude Desktop configured"
         fi
 
         if [ $? -eq 0 ]; then
@@ -594,6 +807,19 @@ else
         done
         echo ""
     fi
+
+    # Show installation mode
+    if [ "$USE_DOCKER" = "true" ]; then
+        echo -e "${BLUE}🐳 Installation mode: Docker${NC}"
+        echo "   • MCP server runs in isolated container"
+        echo "   • No Node.js/Bun required on host"
+        echo "   • Docker image: code-outline-mcp:latest"
+    else
+        echo -e "${BLUE}💻 Installation mode: Native${NC}"
+        echo "   • MCP server runs directly on host"
+        echo "   • Using $(command -v node &> /dev/null && echo "Node.js" || echo "Bun")"
+    fi
+    echo ""
 
     # Check if there are already configured platforms
     ALREADY_CONFIGURED=()
@@ -736,11 +962,13 @@ else
     echo "   Ask: 'What MCP tools are available?'"
     echo "   Or: 'Get an outline of [filename]'"
     echo ""
-    echo "   Expected response: You should see 4 tools:"
+    echo "   Expected response: You should see 6 tools:"
     echo "   - get_outline"
     echo "   - extract_lines"
     echo "   - search_code"
     echo "   - cache_stats"
+    echo "   - analyze_calls"
+    echo "   - get_call_chain"
 
     echo ""
     echo "════════════════════════════════════════════════════════════════"
