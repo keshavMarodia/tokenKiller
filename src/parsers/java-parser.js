@@ -1,0 +1,260 @@
+/**
+ * Java Parser using Tree-Sitter
+ *
+ * Extracts structural information from Java source files:
+ * - Package declaration
+ * - Imports
+ * - Classes/Interfaces
+ * - Fields (with types and modifiers)
+ * - Methods (with signatures, parameters, return types)
+ * - Inner classes
+ *
+ * Token Reduction Example:
+ * - Full Java file: 150,000 tokens
+ * - Outline: 2,000 tokens
+ * - Reduction: 75x
+ */
+
+import Parser from 'tree-sitter';
+import Java from 'tree-sitter-java';
+import { BaseParser } from './base-parser.js';
+
+export class JavaParser extends BaseParser {
+  constructor() {
+    super();
+    this.parser = new Parser();
+    this.parser.setLanguage(Java);
+  }
+
+  /**
+   * Parse Java source file
+   *
+   * @param {string} filePath - Path to Java file
+   * @param {string} content - File content
+   * @returns {Object} Structured outline
+   */
+  parse(filePath, content) {
+    const tree = this.parser.parse(content);
+    const lines = content.split('\n');
+
+    const outline = {
+      file: filePath,
+      language: 'java',
+      package: null,
+      imports: [],
+      classes: [],
+      totalLines: lines.length,
+      estimatedTokens: this.estimateTokens(content),
+      outlineTokens: 0, // Will be calculated at the end
+    };
+
+    // Parse package declaration
+    const packageNode = tree.rootNode.children.find(
+      (n) => n.type === 'package_declaration'
+    );
+    if (packageNode) {
+      outline.package = this.extractText(packageNode, content);
+    }
+
+    // Parse imports (limit to first 20 for brevity)
+    const importNodes = tree.rootNode.children.filter(
+      (n) => n.type === 'import_declaration'
+    );
+    outline.imports = importNodes
+      .slice(0, 20)
+      .map((node) => this.extractText(node, content));
+    if (importNodes.length > 20) {
+      outline.imports.push(`... and ${importNodes.length - 20} more imports`);
+    }
+
+    // Parse classes/interfaces
+    const typeDeclarations = tree.rootNode.children.filter(
+      (n) => n.type === 'class_declaration' || n.type === 'interface_declaration'
+    );
+
+    for (const typeNode of typeDeclarations) {
+      outline.classes.push(this.parseTypeDeclaration(typeNode, content));
+    }
+
+    // Calculate outline size
+    const outlineJson = JSON.stringify(outline, null, 2);
+    outline.outlineTokens = this.estimateTokens(outlineJson);
+    outline.tokenReduction = Math.floor(
+      outline.estimatedTokens / outline.outlineTokens
+    );
+
+    return outline;
+  }
+
+  /**
+   * Parse class or interface declaration
+   *
+   * @param {Object} node - Tree-sitter node
+   * @param {string} content - Full file content
+   * @returns {Object} Class/interface structure
+   */
+  parseTypeDeclaration(node, content) {
+    const isInterface = node.type === 'interface_declaration';
+    const nameNode = node.childForFieldName('name');
+    const name = nameNode ? nameNode.text : '<anonymous>';
+
+    const classInfo = {
+      type: isInterface ? 'interface' : 'class',
+      name: name,
+      lineStart: this.getLineNumber(node),
+      lineEnd: this.getEndLineNumber(node),
+      modifiers: this.extractModifiers(node),
+      fields: [],
+      methods: [],
+      innerClasses: [],
+    };
+
+    // Extract body
+    const bodyNode = node.childForFieldName('body');
+    if (!bodyNode) return classInfo;
+
+    // Parse fields
+    const fieldNodes = bodyNode.children.filter(
+      (n) => n.type === 'field_declaration'
+    );
+    for (const fieldNode of fieldNodes) {
+      classInfo.fields.push(this.parseField(fieldNode, content));
+    }
+
+    // Parse methods
+    const methodNodes = bodyNode.children.filter(
+      (n) => n.type === 'method_declaration' || n.type === 'constructor_declaration'
+    );
+    for (const methodNode of methodNodes) {
+      classInfo.methods.push(this.parseMethod(methodNode, content));
+    }
+
+    // Parse inner classes (non-recursive to keep outline compact)
+    const innerClassNodes = bodyNode.children.filter(
+      (n) => n.type === 'class_declaration' || n.type === 'interface_declaration'
+    );
+    for (const innerNode of innerClassNodes) {
+      const innerName = innerNode.childForFieldName('name');
+      classInfo.innerClasses.push({
+        name: innerName ? innerName.text : '<anonymous>',
+        type: innerNode.type === 'interface_declaration' ? 'interface' : 'class',
+        lineStart: this.getLineNumber(innerNode),
+        lineEnd: this.getEndLineNumber(innerNode),
+      });
+    }
+
+    return classInfo;
+  }
+
+  /**
+   * Parse field declaration
+   *
+   * @param {Object} node - Field node
+   * @param {string} content - File content
+   * @returns {Object} Field info
+   */
+  parseField(node, content) {
+    const typeNode = node.childForFieldName('type');
+    const declaratorNode = node.children.find(
+      (n) => n.type === 'variable_declarator'
+    );
+
+    let name = '<unknown>';
+    if (declaratorNode) {
+      const nameNode = declaratorNode.childForFieldName('name');
+      if (nameNode) name = nameNode.text;
+    }
+
+    return {
+      name: name,
+      type: typeNode ? typeNode.text : 'unknown',
+      modifiers: this.extractModifiers(node),
+      line: this.getLineNumber(node),
+    };
+  }
+
+  /**
+   * Parse method declaration
+   *
+   * @param {Object} node - Method node
+   * @param {string} content - File content
+   * @returns {Object} Method info
+   */
+  parseMethod(node, content) {
+    const isConstructor = node.type === 'constructor_declaration';
+    const nameNode = node.childForFieldName('name');
+    const name = nameNode ? nameNode.text : '<unknown>';
+
+    const methodInfo = {
+      name: name,
+      type: isConstructor ? 'constructor' : 'method',
+      modifiers: this.extractModifiers(node),
+      parameters: [],
+      returnType: null,
+      lineStart: this.getLineNumber(node),
+      lineEnd: this.getEndLineNumber(node),
+    };
+
+    // Extract return type (not for constructors)
+    if (!isConstructor) {
+      const returnTypeNode = node.childForFieldName('type');
+      if (returnTypeNode) {
+        methodInfo.returnType = returnTypeNode.text;
+      }
+    }
+
+    // Extract parameters
+    const parametersNode = node.childForFieldName('parameters');
+    if (parametersNode) {
+      const paramNodes = parametersNode.children.filter(
+        (n) => n.type === 'formal_parameter'
+      );
+      for (const paramNode of paramNodes) {
+        const paramType = paramNode.childForFieldName('type');
+        const paramName = paramNode.childForFieldName('name');
+        methodInfo.parameters.push({
+          name: paramName ? paramName.text : '<unknown>',
+          type: paramType ? paramType.text : 'unknown',
+        });
+      }
+    }
+
+    return methodInfo;
+  }
+
+  /**
+   * Extract modifiers (public, private, static, final, etc.)
+   *
+   * @param {Object} node - AST node
+   * @returns {string[]} Array of modifiers
+   */
+  extractModifiers(node) {
+    const modifiers = [];
+    const modifiersNode = node.children.find((n) => n.type === 'modifiers');
+
+    if (modifiersNode) {
+      for (const child of modifiersNode.children) {
+        if (child.type !== 'marker_annotation' && child.type !== 'annotation') {
+          modifiers.push(child.text);
+        }
+      }
+    }
+
+    return modifiers;
+  }
+
+  /**
+   * Extract text from node
+   *
+   * @param {Object} node - AST node
+   * @param {string} content - Full content
+   * @returns {string} Extracted text
+   */
+  extractText(node, content) {
+    return content.substring(node.startIndex, node.endIndex);
+  }
+
+  getSupportedExtensions() {
+    return ['.java'];
+  }
+}

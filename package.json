@@ -1,0 +1,50 @@
+{
+  "name": "claude-code-outline-mcp",
+  "version": "1.1.0",
+  "description": "MCP server providing compact code outlines to reduce AI token usage by 10-100x. Now with TypeScript, Go support, and MCP instructions. Compatible with AI Suite, Claude CLI, Cursor, and Claude Desktop.",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node src/test.js"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "code-outline",
+    "ast",
+    "tree-sitter",
+    "java-parser",
+    "python-parser",
+    "javascript-parser",
+    "typescript-parser",
+    "go-parser",
+    "claude",
+    "ai-suite",
+    "cursor",
+    "code-analysis",
+    "token-optimization"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/claude-code-outline-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/yourusername/claude-code-outline-mcp/issues"
+  },
+  "homepage": "https://github.com/yourusername/claude-code-outline-mcp#readme",
+  "author": "Priyanshu Singh",
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^0.5.0",
+    "tree-sitter": "^0.21.0",
+    "tree-sitter-go": "^0.21.0",
+    "tree-sitter-java": "^0.21.0",
+    "tree-sitter-javascript": "0.21.x",
+    "tree-sitter-python": "^0.21.0",
+    "tree-sitter-typescript": "^0.21.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

@@ -1,0 +1,136 @@
+{
+  "file": "DataProcessor.java",
+  "language": "java",
+  "package": "com.example.myproject.data",
+  "imports": [
+    "import java.util.*;",
+    "import java.util.concurrent.*;",
+    "import com.example.myproject.core.*;",
+    "... and 42 more imports"
+  ],
+  "classes": [
+    {
+      "type": "class",
+      "name": "DataProcessor",
+      "lineStart": 89,
+      "lineEnd": 5800,
+      "modifiers": ["public"],
+      "fields": [
+        {
+          "name": "dataSource",
+          "type": "DataSource",
+          "modifiers": ["private", "final"],
+          "line": 105
+        },
+        {
+          "name": "configuration",
+          "type": "Map<String, String>",
+          "modifiers": ["private", "final"],
+          "line": 110
+        },
+        {
+          "name": "notificationService",
+          "type": "NotificationService",
+          "modifiers": ["private", "final"],
+          "line": 125
+        }
+      ],
+      "methods": [
+        {
+          "name": "DataProcessor",
+          "type": "constructor",
+          "modifiers": ["public"],
+          "parameters": [
+            {
+              "name": "config",
+              "type": "Map<String, String>"
+            }
+          ],
+          "returnType": null,
+          "lineStart": 200,
+          "lineEnd": 250
+        },
+        {
+          "name": "processDataBatch",
+          "type": "method",
+          "modifiers": ["private"],
+          "parameters": [
+            {
+              "name": "batchId",
+              "type": "String"
+            },
+            {
+              "name": "priority",
+              "type": "int"
+            }
+          ],
+          "returnType": "void",
+          "lineStart": 818,
+          "lineEnd": 1023
+        },
+        {
+          "name": "getActivePartitionName",
+          "type": "method",
+          "modifiers": ["private"],
+          "parameters": [
+            {
+              "name": "timestamp",
+              "type": "long"
+            },
+            {
+              "name": "rotationIntervalMs",
+              "type": "long"
+            },
+            {
+              "name": "offsetMs",
+              "type": "long"
+            }
+          ],
+          "returnType": "String",
+          "lineStart": 1200,
+          "lineEnd": 1215
+        },
+        {
+          "name": "isValidConfiguration",
+          "type": "method",
+          "modifiers": ["private"],
+          "parameters": [
+            {
+              "name": "configKey",
+              "type": "String"
+            }
+          ],
+          "returnType": "boolean",
+          "lineStart": 766,
+          "lineEnd": 794
+        },
+        {
+          "name": "getOrCreateCacheStore",
+          "type": "method",
+          "modifiers": ["private"],
+          "parameters": [
+            {
+              "name": "storeName",
+              "type": "String"
+            }
+          ],
+          "returnType": "CacheStore",
+          "lineStart": 5684,
+          "lineEnd": 5707
+        }
+      ],
+      "innerClasses": [
+        {
+          "name": "ProcessingResult",
+          "type": "class",
+          "lineStart": 5750,
+          "lineEnd": 5795
+        }
+      ]
+    }
+  ],
+  "totalLines": 5800,
+  "estimatedTokens": 145000,
+  "outlineTokens": 1950,
+  "tokenReduction": 74
+}

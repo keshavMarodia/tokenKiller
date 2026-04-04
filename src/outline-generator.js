@@ -1,0 +1,205 @@
+/**
+ * Outline Generator
+ *
+ * Main orchestrator that:
+ * 1. Routes files to appropriate parsers based on extension
+ * 2. Manages caching to avoid re-parsing unchanged files
+ * 3. Provides line-range extraction for targeted reading
+ */
+
+import fs from 'fs/promises';
+import path from 'path';
+import crypto from 'crypto';
+import { JavaParser } from './parsers/java-parser.js';
+import { PythonParser } from './parsers/python-parser.js';
+import { JavaScriptParser } from './parsers/javascript-parser.js';
+import { TypeScriptParser } from './parsers/typescript-parser.js';
+import { GoParser } from './parsers/go-parser.js';
+
+export class OutlineGenerator {
+  constructor() {
+    // Initialize parsers
+    this.parsers = [
+      new JavaParser(),
+      new PythonParser(),
+      new JavaScriptParser(),
+      new TypeScriptParser(),
+      new GoParser(),
+    ];
+
+    // Build extension-to-parser mapping
+    this.parserMap = new Map();
+    for (const parser of this.parsers) {
+      for (const ext of parser.getSupportedExtensions()) {
+        this.parserMap.set(ext, parser);
+      }
+    }
+
+    // Cache: filePath -> { hash, outline }
+    this.cache = new Map();
+  }
+
+  /**
+   * Generate outline for a file
+   *
+   * @param {string} filePath - Path to source file
+   * @param {boolean} useCache - Whether to use cached outline
+   * @returns {Promise<Object>} Outline object
+   */
+  async generateOutline(filePath, useCache = true) {
+    const resolvedPath = path.resolve(filePath);
+
+    // Read file content
+    const content = await fs.readFile(resolvedPath, 'utf-8');
+    const contentHash = this.hashContent(content);
+
+    // Check cache
+    if (useCache && this.cache.has(resolvedPath)) {
+      const cached = this.cache.get(resolvedPath);
+      if (cached.hash === contentHash) {
+        return { ...cached.outline, fromCache: true };
+      }
+    }
+
+    // Determine parser
+    const ext = path.extname(resolvedPath);
+    const parser = this.parserMap.get(ext);
+
+    if (!parser) {
+      throw new Error(
+        `Unsupported file type: ${ext}. Supported: ${Array.from(
+          this.parserMap.keys()
+        ).join(', ')}`
+      );
+    }
+
+    // Parse file
+    const outline = parser.parse(resolvedPath, content);
+    outline.fromCache = false;
+
+    // Cache the result
+    this.cache.set(resolvedPath, { hash: contentHash, outline });
+
+    return outline;
+  }
+
+  /**
+   * Extract specific line range from a file
+   *
+   * This is the key feature that reduces token usage:
+   * After getting an outline, Claude can request just the lines it needs.
+   *
+   * @param {string} filePath - Path to source file
+   * @param {number} startLine - Start line (1-indexed)
+   * @param {number} endLine - End line (1-indexed)
+   * @param {number} context - Additional context lines before/after
+   * @returns {Promise<Object>} Lines with metadata
+   */
+  async extractLines(filePath, startLine, endLine, context = 0) {
+    const resolvedPath = path.resolve(filePath);
+    const content = await fs.readFile(resolvedPath, 'utf-8');
+    const lines = content.split('\n');
+
+    // Apply context padding
+    const actualStart = Math.max(1, startLine - context);
+    const actualEnd = Math.min(lines.length, endLine + context);
+
+    // Extract lines (convert to 0-indexed)
+    const extractedLines = lines.slice(actualStart - 1, actualEnd);
+
+    return {
+      file: filePath,
+      requestedRange: { start: startLine, end: endLine },
+      actualRange: { start: actualStart, end: actualEnd },
+      contextLines: context,
+      totalLines: lines.length,
+      lines: extractedLines,
+      content: extractedLines.join('\n'),
+      estimatedTokens: Math.ceil(extractedLines.join('\n').length / 4),
+    };
+  }
+
+  /**
+   * Search for a method/function/class by name
+   *
+   * @param {string} filePath - Path to source file
+   * @param {string} searchName - Name to search for
+   * @returns {Promise<Object>} Search results with line ranges
+   */
+  async searchByName(filePath, searchName) {
+    const outline = await this.generateOutline(filePath);
+    const results = [];
+
+    // Search in classes
+    for (const cls of outline.classes || []) {
+      if (cls.name.includes(searchName)) {
+        results.push({
+          type: 'class',
+          name: cls.name,
+          lineStart: cls.lineStart,
+          lineEnd: cls.lineEnd,
+        });
+      }
+
+      // Search methods within class
+      for (const method of cls.methods || []) {
+        if (method.name.includes(searchName)) {
+          results.push({
+            type: 'method',
+            name: `${cls.name}.${method.name}`,
+            lineStart: method.lineStart,
+            lineEnd: method.lineEnd,
+          });
+        }
+      }
+    }
+
+    // Search in top-level functions (Python)
+    for (const func of outline.functions || []) {
+      if (func.name.includes(searchName)) {
+        results.push({
+          type: 'function',
+          name: func.name,
+          lineStart: func.lineStart,
+          lineEnd: func.lineEnd,
+        });
+      }
+    }
+
+    return {
+      file: filePath,
+      searchName: searchName,
+      matches: results,
+      count: results.length,
+    };
+  }
+
+  /**
+   * Hash file content for caching
+   *
+   * @param {string} content - File content
+   * @returns {string} SHA-256 hash
+   */
+  hashContent(content) {
+    return crypto.createHash('sha256').update(content).digest('hex');
+  }
+
+  /**
+   * Clear cache (useful for testing or after bulk file changes)
+   */
+  clearCache() {
+    this.cache.clear();
+  }
+
+  /**
+   * Get cache statistics
+   *
+   * @returns {Object} Cache stats
+   */
+  getCacheStats() {
+    return {
+      cachedFiles: this.cache.size,
+      supportedExtensions: Array.from(this.parserMap.keys()),
+    };
+  }
+}
