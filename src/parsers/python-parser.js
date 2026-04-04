@@ -28,7 +28,7 @@ export class PythonParser extends BaseParser {
    * @returns {Object} Structured outline
    */
   parse(filePath, content) {
-    const tree = this.parser.parse(content);
+    const tree = this.safeParse(content);
     const lines = content.split('\n');
 
     const outline = {

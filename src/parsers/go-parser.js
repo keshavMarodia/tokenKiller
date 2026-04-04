@@ -22,8 +22,7 @@ export class GoParser extends BaseParser {
   }
 
   parse(filePath, content) {
-    const parser = this.parser;
-    const tree = parser.parse(content);
+    const tree = this.safeParse(content);
     const lines = content.split('\n');
 
     const outline = {

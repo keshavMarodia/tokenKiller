@@ -55,7 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `examples/config/claude-desktop-config.json`
   - `examples/config/cursor-mcp.json`
 - **Hook Scripts**
-  - `examples/hooks/check_file_size.sh`
+  - `scripts/hooks/check_file_size.sh`
   - Automatic suggestions for large files
   - Auto-installed by setup.sh
 

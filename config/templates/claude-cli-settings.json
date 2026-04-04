@@ -1,0 +1,13 @@
+{
+  "enabledPlugins": {
+    "code-outline@local": true
+  },
+  "extraKnownMarketplaces": {
+    "local": {
+      "source": {
+        "source": "directory",
+        "path": "{{CLAUDE_CLI_PLUGINS}}"
+      }
+    }
+  }
+}

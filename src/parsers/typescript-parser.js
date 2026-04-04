@@ -28,8 +28,8 @@ export class TypeScriptParser extends BaseParser {
 
   parse(filePath, content) {
     const isTsx = filePath.endsWith('.tsx');
-    const parser = isTsx ? this.tsxParser : this.parser;
-    const tree = parser.parse(content);
+    const activeParser = isTsx ? this.tsxParser : this.parser;
+    const tree = this.safeParseWith(activeParser, content);
     const lines = content.split('\n');
 
     const outline = {
