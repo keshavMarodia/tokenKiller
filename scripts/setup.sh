@@ -237,6 +237,7 @@ if [ -f "$AISUITE_REGISTRY" ] && grep -q '"code-outline"' "$AISUITE_REGISTRY" 2>
 
     if cp "$SCRIPT_DIR/scripts/hooks/check_file_size.sh" "$AISUITE_HOOKS_DIR/check_file_size.sh" 2>/dev/null; then
         chmod +x "$AISUITE_HOOKS_DIR/check_file_size.sh"
+        MODIFIED_FILES+=("$AISUITE_HOOKS_DIR/check_file_size.sh")
 
         if [ -f "$AISUITE_HOOKS_JSON" ] && grep -q "check_file_size.sh" "$AISUITE_HOOKS_JSON" 2>/dev/null; then
             echo -e "   ${BLUE}ℹ️${NC}  Hooks already configured (skipping)"
@@ -250,6 +251,17 @@ if [ -f "$AISUITE_REGISTRY" ] && grep -q '"code-outline"' "$AISUITE_REGISTRY" 2>
         fi
     else
         echo -e "   ${YELLOW}⚠${NC}  Could not install hooks (optional feature)"
+    fi
+
+    # Ensure rules/ symlink exists in marketplace so AI Suite discovers rules
+    AISUITE_MARKETPLACE_DIR="$HOME/.aisuite/marketplaces/aisuite/plugins/code-outline"
+    if [ -d "$AISUITE_MARKETPLACE_DIR" ] && [ -d "$SCRIPT_DIR/rules" ]; then
+        if [ ! -e "$AISUITE_MARKETPLACE_DIR/rules" ]; then
+            if ln -s "$SCRIPT_DIR/rules" "$AISUITE_MARKETPLACE_DIR/rules" 2>/dev/null; then
+                echo -e "   ${GREEN}✅${NC} Rules symlinked for AI Suite plugin view"
+                MODIFIED_FILES+=("$AISUITE_MARKETPLACE_DIR/rules")
+            fi
+        fi
     fi
     echo ""
 fi
@@ -328,9 +340,59 @@ elif [ -d "$HOME/.cursor" ]; then
             [ -f "$CURSOR_CONFIG.backup" ] && BACKUP_FILES+=("$CURSOR_CONFIG.backup")
         fi
     fi
+
     echo ""
 else
     echo -e "${YELLOW}⚠${NC}  Cursor not found (skipping)"
+    echo ""
+fi
+
+###############################################################################
+# Cursor Rule Installation
+#
+# Always install when ~/.cursor exists, regardless of whether AI Suite manages
+# the MCP config.  The rule file teaches the AI to prefer code-outline tools.
+#
+# Safety: we only create/overwrite our own file (code-outline.mdc).
+#         mkdir -p is safe for existing dirs; cp only touches our file.
+#         We NEVER delete the directory or any other file.
+###############################################################################
+if [ -d "$HOME/.cursor" ]; then
+    CURSOR_RULE_FILE="$HOME/.cursor/rules/code-outline.mdc"
+    if [ -f "$CURSOR_RULE_FILE" ]; then
+        echo -e "   ${BLUE}ℹ️${NC}  Cursor rule already installed (skipping)"
+    else
+        echo "   Installing Cursor usage rule..."
+        mkdir -p "$HOME/.cursor/rules"
+        cp "$TEMPLATE_DIR/cursor-rule.mdc" "$CURSOR_RULE_FILE"
+        echo -e "   ${GREEN}✅${NC} Cursor rule installed (~/.cursor/rules/code-outline.mdc)"
+        MODIFIED_FILES+=("$CURSOR_RULE_FILE")
+    fi
+    echo ""
+fi
+
+###############################################################################
+# Claude Code Rule Installation
+#
+# Always install when ~/.claude exists, regardless of whether AI Suite manages
+# the MCP config.  The rule file teaches Claude Code to prefer code-outline
+# tools over reading entire files.
+#
+# Safety: we only create/overwrite our own file (code-outline-tools.md).
+#         mkdir -p is safe for existing dirs; cp only touches our file.
+#         We NEVER delete the directory or any other file.
+###############################################################################
+if [ -d "$HOME/.claude" ]; then
+    CLAUDE_RULE_FILE="$HOME/.claude/rules/code-outline-tools.md"
+    if [ -f "$CLAUDE_RULE_FILE" ]; then
+        echo -e "   ${BLUE}ℹ️${NC}  Claude rule already installed (skipping)"
+    else
+        echo "   Installing Claude Code usage rule..."
+        mkdir -p "$HOME/.claude/rules"
+        cp "$SCRIPT_DIR/rules/code-outline-tools.md" "$CLAUDE_RULE_FILE"
+        echo -e "   ${GREEN}✅${NC} Claude rule installed (~/.claude/rules/code-outline-tools.md)"
+        MODIFIED_FILES+=("$CLAUDE_RULE_FILE")
+    fi
     echo ""
 fi
 
@@ -552,6 +614,10 @@ else
         done
     fi
     echo ""
+    echo -e "${GREEN}📜 Rule files:${NC}"
+    [ -f "$HOME/.cursor/rules/code-outline.mdc" ] && echo "  • ~/.cursor/rules/code-outline.mdc (Cursor)"
+    [ -f "$HOME/.claude/rules/code-outline-tools.md" ] && echo "  • ~/.claude/rules/code-outline-tools.md (Claude Code)"
+    echo ""
     if [ ${#BACKUP_FILES[@]} -gt 0 ]; then
         echo -e "${BLUE}Backup files created:${NC}"
         for backup in "${BACKUP_FILES[@]}"; do
@@ -578,5 +644,8 @@ echo "💡 Troubleshooting:"
 echo "   • Check logs: ~/.aisuite/logs/servers/code-outline/"
 echo "   • Test manually: npm start (or node src/index.js)"
 echo "   • Read docs/QUICKSTART.md for platform-specific setup"
+echo ""
+echo -e "${YELLOW}⚠  Start a NEW agent session (chat) to load the MCP tools.${NC}"
+echo -e "${YELLOW}   Existing sessions won't pick up newly added MCP servers.${NC}"
 echo "════════════════════════════════════════════════════════════════"
 echo ""

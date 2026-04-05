@@ -142,6 +142,28 @@ if [ -f "$CURSOR_CONFIG" ] && grep -q '"code-outline"' "$CURSOR_CONFIG" 2>/dev/n
     "$NODE_CMD" "$APPLY_CONFIG" remove cursor "$CURSOR_CONFIG" && REMOVED+=("Cursor")
 fi
 
+CURSOR_RULE_FILE="$HOME/.cursor/rules/code-outline.mdc"
+if [ -f "$CURSOR_RULE_FILE" ]; then
+    echo "🔍 Removing Cursor rule..."
+    rm -f "$CURSOR_RULE_FILE"
+    echo "   ✅ Removed Cursor rule"
+    REMOVED+=("Cursor (rule)")
+fi
+
+###############################################################################
+# Claude Code Rule Cleanup
+#
+# Safety: only removes our specific file (code-outline-tools.md).
+#         Never touches the ~/.claude/rules/ directory or any other file.
+###############################################################################
+CLAUDE_RULE_FILE="$HOME/.claude/rules/code-outline-tools.md"
+if [ -f "$CLAUDE_RULE_FILE" ]; then
+    echo "🔍 Removing Claude rule..."
+    rm -f "$CLAUDE_RULE_FILE"
+    echo "   ✅ Removed Claude rule"
+    REMOVED+=("Claude (rule)")
+fi
+
 ###############################################################################
 # Claude Desktop Cleanup
 ###############################################################################
@@ -190,8 +212,10 @@ else
             echo "  • AI Suite: Quit and restart"
         elif [[ "$platform" == "Claude CLI"* ]]; then
             echo "  • Claude CLI: Start a new session"
-        elif [[ "$platform" == "Cursor" ]]; then
+        elif [[ "$platform" == Cursor* ]]; then
             echo "  • Cursor: Quit and restart"
+        elif [[ "$platform" == "Claude (rule)" ]]; then
+            echo "  • Claude Code: Start a new session to pick up rule removal"
         elif [[ "$platform" == "Claude Desktop" ]]; then
             echo "  • Claude Desktop: Quit and restart"
         fi

@@ -147,11 +147,7 @@ export class JavaParser extends BaseParser {
   }
 
   /**
-   * Parse field declaration
-   *
-   * @param {Object} node - Field node
-   * @param {string} content - File content
-   * @returns {Object} Field info
+   * Parse field declaration into a compact single-line representation.
    */
   parseField(node, content) {
     const typeNode = node.childForFieldName('type');
@@ -165,45 +161,35 @@ export class JavaParser extends BaseParser {
       if (nameNode) name = nameNode.text;
     }
 
+    const modifiers = this.extractModifiers(node);
+    const type = typeNode ? typeNode.text : 'unknown';
+    const parts = [...modifiers, type, name];
+
     return {
       name: name,
-      type: typeNode ? typeNode.text : 'unknown',
-      modifiers: this.extractModifiers(node),
+      declaration: parts.join(' '),
       line: this.getLineNumber(node),
     };
   }
 
   /**
-   * Parse method declaration
-   *
-   * @param {Object} node - Method node
-   * @param {string} content - File content
-   * @returns {Object} Method info
+   * Parse method declaration into a compact signature representation.
+   * Produces a single `signature` string instead of separate arrays for
+   * modifiers, parameters, and returnType — reduces outline tokens by ~50%.
    */
   parseMethod(node, content) {
     const isConstructor = node.type === 'constructor_declaration';
     const nameNode = node.childForFieldName('name');
     const name = nameNode ? nameNode.text : '<unknown>';
+    const modifiers = this.extractModifiers(node);
 
-    const methodInfo = {
-      name: name,
-      type: isConstructor ? 'constructor' : 'method',
-      modifiers: this.extractModifiers(node),
-      parameters: [],
-      returnType: null,
-      lineStart: this.getLineNumber(node),
-      lineEnd: this.getEndLineNumber(node),
-    };
-
-    // Extract return type (not for constructors)
+    let returnType = '';
     if (!isConstructor) {
       const returnTypeNode = node.childForFieldName('type');
-      if (returnTypeNode) {
-        methodInfo.returnType = returnTypeNode.text;
-      }
+      if (returnTypeNode) returnType = returnTypeNode.text;
     }
 
-    // Extract parameters
+    const params = [];
     const parametersNode = node.childForFieldName('parameters');
     if (parametersNode) {
       const paramNodes = parametersNode.children.filter(
@@ -212,14 +198,22 @@ export class JavaParser extends BaseParser {
       for (const paramNode of paramNodes) {
         const paramType = paramNode.childForFieldName('type');
         const paramName = paramNode.childForFieldName('name');
-        methodInfo.parameters.push({
-          name: paramName ? paramName.text : '<unknown>',
-          type: paramType ? paramType.text : 'unknown',
-        });
+        const pType = paramType ? paramType.text : 'unknown';
+        const pName = paramName ? paramName.text : '';
+        params.push(pName ? `${pType} ${pName}` : pType);
       }
     }
 
-    return methodInfo;
+    const sigParts = [...modifiers];
+    if (returnType) sigParts.push(returnType);
+    sigParts.push(`${name}(${params.join(', ')})`);
+
+    return {
+      name: name,
+      signature: sigParts.join(' '),
+      lineStart: this.getLineNumber(node),
+      lineEnd: this.getEndLineNumber(node),
+    };
   }
 
   /**

@@ -33,6 +33,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
   CallToolRequestSchema,
+  InitializeRequestSchema,
   ListToolsRequestSchema,
   ListResourcesRequestSchema,
   ReadResourceRequestSchema,
@@ -43,6 +44,32 @@ import { CallGraphAnalyzer } from './call-graph-analyzer.js';
 // Initialize outline generator and call graph analyzer
 const generator = new OutlineGenerator();
 const callGraphAnalyzer = new CallGraphAnalyzer();
+
+const SERVER_INSTRUCTIONS = `For source files (.java, .py, .js, .jsx, .ts, .tsx, .go) over 200 lines, MUST use code-outline tools instead of Read (10-100x token savings):
+
+## Tools
+- get_outline: returns structural map (classes, methods, fields, functions) with line numbers. Use as FIRST STEP when exploring a file.
+- search_code: finds classes/methods/functions by name (case-insensitive). Use when you already know the name — faster and smaller than get_outline.
+- extract_lines: reads a specific line range with numbered output. Use AFTER get_outline or search_code — replaces Read with offset/limit.
+- analyze_calls: returns callers and callees of a function. For methods in classes/structs, use ClassName.methodName.
+- get_call_chain: traces recursive call tree from a function. For methods in classes/structs, use ClassName.methodName.
+
+## Workflow
+1. Know the name? → search_code(file, name) → use lineStart/lineEnd from results → extract_lines(file, lineStart, lineEnd)
+2. Exploring? → get_outline(file) → scan output for line numbers → extract_lines(file, lineStart, lineEnd)
+3. Call graph? → search_code(file, name) to get ClassName.methodName → analyze_calls or get_call_chain
+- get_outline and search_code always output line numbers — pass those to extract_lines to read the actual code.
+- Never call extract_lines without first getting line numbers from get_outline or search_code.
+
+## Rules
+- All file_path args MUST be absolute paths.
+- Prefer search_code over get_outline when you know the method/class name — much smaller output.
+- get_outline output can be large — scan it for line numbers, don't try to re-read or store the full output.
+- Never read entire large files when outline + targeted extraction achieves the goal.
+- These tools are single-file only. For cross-file or codebase-wide search, use whatever search tool is most appropriate. Then use code-outline tools to efficiently read the matching files.`;
+
+// Keep instructions consistent — CLAUDE.md, rules/code-outline-tools.md,
+// config/templates/cursor-rule.mdc all use the same text as SERVER_INSTRUCTIONS.
 
 // Create MCP server
 const server = new Server(
@@ -58,6 +85,21 @@ const server = new Server(
   }
 );
 
+// Inject `instructions` into the MCP initialize response.
+// The MCP protocol supports this field but SDK 0.5.0 doesn't expose it.
+// Override the initialize handler to include it — clients that understand
+// `instructions` (AI Suite, Claude, Cursor) will use it automatically.
+server.setRequestHandler(InitializeRequestSchema, async (request) => {
+  server._clientCapabilities = request.params.capabilities;
+  server._clientVersion = request.params.clientInfo;
+  return {
+    protocolVersion: request.params.protocolVersion,
+    capabilities: server.getCapabilities(),
+    serverInfo: { name: 'code-outline-mcp', version: '1.0.0' },
+    instructions: SERVER_INSTRUCTIONS,
+  };
+});
+
 /**
  * List available tools
  */
@@ -67,19 +109,21 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: 'get_outline',
         description:
-          'Get structural outline of a source file — classes, methods, functions, fields, interfaces with line numbers. ' +
-          'Supports .java/.py/.js/.jsx/.ts/.tsx/.go. Use BEFORE reading large files (>200 lines). ' +
-          'Returns compact JSON (2-5% of file size). Follow up with extract_lines for implementation details.',
+          'Returns a structural map of a source file: classes, methods, fields, functions with line numbers. ' +
+          'Use as FIRST STEP to understand file structure before reading code. ' +
+          'Output is compact JSON — scan it directly for line numbers, then call extract_lines to read specific sections. ' +
+          'If you already know the method/class name, prefer search_code instead (faster, smaller output). ' +
+          'Supports .java/.py/.js/.jsx/.ts/.tsx/.go.',
         inputSchema: {
           type: 'object',
           properties: {
             file_path: {
               type: 'string',
-              description: 'Absolute path to the source file.',
+              description: 'Absolute path to the source file. MUST be absolute (e.g. /Users/.../File.java), not relative.',
             },
             use_cache: {
               type: 'boolean',
-              description: 'Use cached outline if file unchanged (default: true)',
+              description: 'Return cached outline if file is unchanged (default: true)',
               default: true,
             },
           },
@@ -89,26 +133,29 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: 'extract_lines',
         description:
-          'Extract a specific line range from a file. Use after get_outline or search_code to read only the lines you need ' +
-          'instead of the entire file. Set context=5 to include surrounding lines.',
+          'Returns a specific line range from a file with line numbers. ' +
+          'Use AFTER get_outline or search_code to read only the code you need. ' +
+          'Replaces Read with offset/limit — far more token-efficient. ' +
+          'Output includes numbered lines ready for code review. ' +
+          'Works on any text file, not just source code.',
         inputSchema: {
           type: 'object',
           properties: {
             file_path: {
               type: 'string',
-              description: 'Absolute path to the source file.',
+              description: 'Absolute path to the file. MUST be absolute.',
             },
             start_line: {
               type: 'number',
-              description: 'Start line number (1-indexed)',
+              description: 'Start line number (1-indexed). Get from get_outline or search_code results.',
             },
             end_line: {
               type: 'number',
-              description: 'End line number (1-indexed)',
+              description: 'End line number (1-indexed). Get from get_outline or search_code results.',
             },
             context: {
               type: 'number',
-              description: 'Additional lines before/after (default: 0)',
+              description: 'Extra lines to include before and after the range (default: 0). Use 3-5 for surrounding context.',
               default: 0,
             },
           },
@@ -118,18 +165,22 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: 'search_code',
         description:
-          'Find methods, classes, or functions by name in a source file. Supports partial matching. ' +
-          'Returns matching items with line numbers. Follow up with extract_lines for implementation.',
+          'Finds classes, methods, or functions by name within one source file. Case-insensitive partial match. ' +
+          'Use INSTEAD OF get_outline when you know what you\'re looking for — returns only matching items with line numbers. ' +
+          'Next step: call extract_lines with the returned lineStart/lineEnd to read the implementation. ' +
+          'Supports .java/.py/.js/.jsx/.ts/.tsx/.go.',
         inputSchema: {
           type: 'object',
           properties: {
             file_path: {
               type: 'string',
-              description: 'Absolute path to the source file.',
+              description: 'Absolute path to the source file. MUST be absolute.',
             },
             search_name: {
               type: 'string',
-              description: 'Name to search for (partial match supported)',
+              description:
+                'Name to search for (case-insensitive partial match). ' +
+                'Examples: "save" matches saveUser, save, handleSave. "UserService" matches the class.',
             },
           },
           required: ['file_path', 'search_name'],
@@ -137,7 +188,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: 'cache_stats',
-        description: 'Show supported file extensions, cache statistics, and total files processed. Diagnostic tool.',
+        description: 'Returns supported file extensions, parse-cache statistics, and total files processed. Diagnostic tool.',
         inputSchema: {
           type: 'object',
           properties: {},
@@ -146,18 +197,25 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: 'analyze_calls',
         description:
-          'Analyze function/method call relationships within a file — who calls this function (callers) and what it calls (callees). ' +
-          'Supports .java/.js/.jsx/.ts/.tsx/.py/.go. For Java, use ClassName.methodName format.',
+          'Returns callers (who calls this function) and callees (what this function calls) within one file. ' +
+          'Use to understand dependencies before refactoring or debugging. ' +
+          'Output includes function names with defined/external status and line numbers. ' +
+          'Supports .java/.js/.jsx/.ts/.tsx/.py/.go. ' +
+          'For Java: MUST use ClassName.methodName format (e.g. "UserService.save", not just "save").',
         inputSchema: {
           type: 'object',
           properties: {
             file_path: {
               type: 'string',
-              description: 'Absolute path to the source file.',
+              description: 'Absolute path to the source file. MUST be absolute.',
             },
             function_name: {
               type: 'string',
-              description: 'Function/method name (e.g. "saveUser" or "UserService.saveUser" for Java)',
+              description:
+                'Function or method name to analyze. ' +
+                'Java: MUST be ClassName.methodName (e.g. "UserService.save"). ' +
+                'Python: use function_name or ClassName.method_name. ' +
+                'JS/TS/Go: use function_name.',
             },
           },
           required: ['file_path', 'function_name'],
@@ -166,22 +224,29 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: 'get_call_chain',
         description:
-          'Trace function call chain recursively — shows a tree of what the function calls, what those call, etc. ' +
-          'Supports .java/.js/.jsx/.ts/.tsx/.py/.go. For Java, use ClassName.methodName format.',
+          'Traces the call tree from one function recursively: what it calls, what those call, etc. ' +
+          'Use to understand execution flow or find all downstream effects of a function. ' +
+          'Output is a nested tree with defined/external status for each call. ' +
+          'Supports .java/.js/.jsx/.ts/.tsx/.py/.go. ' +
+          'For Java: MUST use ClassName.methodName format (e.g. "OrderService.process").',
         inputSchema: {
           type: 'object',
           properties: {
             file_path: {
               type: 'string',
-              description: 'Absolute path to the source file.',
+              description: 'Absolute path to the source file. MUST be absolute.',
             },
             function_name: {
               type: 'string',
-              description: 'Starting function/method name (e.g. "processOrder" or "MyService.run" for Java)',
+              description:
+                'Starting function or method name. ' +
+                'Java: MUST be ClassName.methodName (e.g. "OrderService.process"). ' +
+                'Python: use function_name or ClassName.method_name. ' +
+                'JS/TS/Go: use function_name.',
             },
             max_depth: {
               type: 'number',
-              description: 'Maximum depth to traverse (default: 3, max: 5)',
+              description: 'Maximum recursion depth (default: 3, max: 5). Use 1-2 for quick overview, 3-5 for deep analysis.',
               default: 3,
             },
           },
@@ -220,14 +285,7 @@ server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
         {
           uri: 'instructions://code-outline',
           mimeType: 'text/markdown',
-          text: `# Code Outline MCP
-
-For .java/.py/.js/.jsx/.ts/.tsx/.go files >200 lines, use get_outline before Read.
-
-**Workflow:** get_outline → extract_lines (with line numbers from outline) → done.
-**Search:** search_code to find methods by name → extract_lines for implementation.
-**Call graph:** analyze_calls for callers/callees, get_call_chain for execution flow.
-`,
+          text: SERVER_INSTRUCTIONS,
         },
       ],
     };
@@ -235,6 +293,52 @@ For .java/.py/.js/.jsx/.ts/.tsx/.go files >200 lines, use get_outline before Rea
 
   throw new Error(`Unknown resource: ${uri}`);
 });
+
+// --- Input validation helpers ---
+// Produce clear, actionable error messages so agents can auto-correct and retry.
+
+function requireString(args, paramName, toolName) {
+  const val = args?.[paramName];
+  if (val === undefined || val === null) {
+    throw new Error(
+      `Missing required parameter "${paramName}" for ${toolName}. ` +
+      `Received arguments: ${JSON.stringify(args || {})}`
+    );
+  }
+  if (typeof val !== 'string' || !val.trim()) {
+    throw new Error(
+      `"${paramName}" must be a non-empty string for ${toolName}, got ${JSON.stringify(val)}.`
+    );
+  }
+  return val.trim();
+}
+
+function requireNumber(args, paramName, toolName) {
+  const val = args?.[paramName];
+  if (val === undefined || val === null) {
+    throw new Error(
+      `Missing required parameter "${paramName}" for ${toolName}. ` +
+      `Received arguments: ${JSON.stringify(args || {})}`
+    );
+  }
+  const num = Number(val);
+  if (isNaN(num)) {
+    throw new Error(
+      `"${paramName}" must be a number for ${toolName}, got ${JSON.stringify(val)}.`
+    );
+  }
+  return num;
+}
+
+function validateFunctionName(filePath, functionName, toolName) {
+  const isJava = typeof filePath === 'string' && filePath.trim().endsWith('.java');
+  if (isJava && !functionName.includes('.')) {
+    throw new Error(
+      `For Java files, function_name MUST be "ClassName.methodName" (e.g. "UserService.save"), ` +
+      `got "${functionName}". Use search_code to find the correct class and method names first.`
+    );
+  }
+}
 
 /**
  * Handle tool calls
@@ -245,7 +349,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   try {
     switch (name) {
       case 'get_outline': {
-        const { file_path, use_cache = true } = args;
+        const file_path = requireString(args, 'file_path', 'get_outline');
+        const use_cache = args.use_cache !== false;
         const outline = await generator.generateOutline(file_path, use_cache);
 
         return {
@@ -259,37 +364,46 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       case 'extract_lines': {
-        const { file_path, start_line, end_line, context = 0 } = args;
-        const result = await generator.extractLines(
-          file_path,
-          start_line,
-          end_line,
-          context
-        );
+        const file_path = requireString(args, 'file_path', 'extract_lines');
+        const start_line = requireNumber(args, 'start_line', 'extract_lines');
+        const end_line = requireNumber(args, 'end_line', 'extract_lines');
+        const context = typeof args.context === 'number' ? args.context : 0;
 
-        // Format output with line numbers for easy reference
+        if (start_line < 1) {
+          throw new Error('start_line must be >= 1 (lines are 1-indexed)');
+        }
+        if (end_line < start_line) {
+          throw new Error(
+            `end_line (${end_line}) must be >= start_line (${start_line}). ` +
+            'Hint: get line numbers from get_outline or search_code first.'
+          );
+        }
+
+        const result = await generator.extractLines(file_path, start_line, end_line, context);
+
         const numberedLines = result.lines.map((line, idx) => {
           const lineNum = result.actualRange.start + idx;
           return `${lineNum.toString().padStart(5, ' ')}│ ${line}`;
         });
 
-        const output = {
-          ...result,
-          numberedContent: numberedLines.join('\n'),
-        };
-
         return {
           content: [
             {
               type: 'text',
-              text: JSON.stringify(output, null, 2),
+              text: JSON.stringify({
+                file: result.file,
+                range: `${result.actualRange.start}-${result.actualRange.end}`,
+                totalLines: result.totalLines,
+                content: numberedLines.join('\n'),
+              }, null, 2),
             },
           ],
         };
       }
 
       case 'search_code': {
-        const { file_path, search_name } = args;
+        const file_path = requireString(args, 'file_path', 'search_code');
+        const search_name = requireString(args, 'search_name', 'search_code');
         const results = await generator.searchByName(file_path, search_name);
 
         return {
@@ -316,7 +430,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       case 'analyze_calls': {
-        const { file_path, function_name } = args;
+        const file_path = requireString(args, 'file_path', 'analyze_calls');
+        const function_name = requireString(args, 'function_name', 'analyze_calls');
+        validateFunctionName(file_path, function_name, 'analyze_calls');
         const analysis = await callGraphAnalyzer.analyzeFile(file_path, function_name);
 
         return {
@@ -330,9 +446,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       case 'get_call_chain': {
-        const { file_path, function_name, max_depth = 3 } = args;
-        const clampedDepth = Math.min(Math.max(max_depth, 1), 5); // Clamp between 1-5
-        const chain = await callGraphAnalyzer.getCallChain(file_path, function_name, clampedDepth);
+        const file_path = requireString(args, 'file_path', 'get_call_chain');
+        const function_name = requireString(args, 'function_name', 'get_call_chain');
+        validateFunctionName(file_path, function_name, 'get_call_chain');
+        const max_depth = Math.min(Math.max(typeof args.max_depth === 'number' ? args.max_depth : 3, 1), 5);
+        const chain = await callGraphAnalyzer.getCallChain(file_path, function_name, max_depth);
 
         return {
           content: [
@@ -345,7 +463,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       default:
-        throw new Error(`Unknown tool: ${name}`);
+        throw new Error(
+          `Unknown tool: "${name}". Available tools: get_outline, extract_lines, search_code, analyze_calls, get_call_chain, cache_stats.`
+        );
     }
   } catch (error) {
     log('Tool error:', error);
@@ -358,8 +478,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (args?.file_path) {
       errorInfo.receivedPath = args.file_path;
       try {
-        const path = await import('path');
-        errorInfo.resolvedPath = path.default.resolve(args.file_path.trim());
+        const pathMod = await import('path');
+        errorInfo.resolvedPath = pathMod.default.resolve(String(args.file_path).trim());
       } catch { /* ignore */ }
       errorInfo.cwd = process.cwd();
     }
