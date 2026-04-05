@@ -128,10 +128,11 @@ export class JavaScriptParser extends BaseParser {
     const nameNode = node.childForFieldName('name');
     const name = nameNode ? nameNode.text : '<anonymous>';
     const parametersNode = node.childForFieldName('parameters');
+    const params = this.parseParameters(parametersNode);
 
     return {
       name,
-      parameters: this.parseParameters(parametersNode),
+      signature: `${name}(${params.join(', ')})`,
       lineStart: this.getLineNumber(node),
       lineEnd: this.getEndLineNumber(node),
     };
@@ -151,11 +152,12 @@ export class JavaScriptParser extends BaseParser {
     const nameNode = node.childForFieldName('name');
     const name = nameNode ? nameNode.text : '<anonymous>';
     const parametersNode = node.childForFieldName('parameters');
+    const params = this.parseParameters(parametersNode);
 
     return {
       name,
       exported: isExported,
-      parameters: this.parseParameters(parametersNode),
+      signature: `${name}(${params.join(', ')})`,
       lineStart: this.getLineNumber(node),
       lineEnd: this.getEndLineNumber(node),
     };
@@ -172,11 +174,12 @@ export class JavaScriptParser extends BaseParser {
           const name = nameNode ? nameNode.text : '<anonymous>';
           const parametersNode = valueNode.childForFieldName('parameters');
 
+          const params = this.parseParameters(parametersNode);
           outline.functions.push({
             name,
             type: 'arrow',
             exported: false,
-            parameters: this.parseParameters(parametersNode),
+            signature: `${name}(${params.join(', ')})`,
             lineStart: this.getLineNumber(declarator),
             lineEnd: this.getEndLineNumber(declarator),
           });

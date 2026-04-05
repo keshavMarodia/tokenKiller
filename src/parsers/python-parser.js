@@ -79,19 +79,17 @@ export class PythonParser extends BaseParser {
 
     const funcInfo = {
       name: name,
-      parameters: [],
       decorators: [],
       lineStart: this.getLineNumber(node),
       lineEnd: this.getEndLineNumber(node),
     };
 
-    // Extract decorators
     const decoratorNodes = node.children.filter((n) => n.type === 'decorator');
     for (const decNode of decoratorNodes) {
       funcInfo.decorators.push(decNode.text.trim());
     }
 
-    // Extract parameters
+    const params = [];
     const paramsNode = node.childForFieldName('parameters');
     if (paramsNode) {
       const paramNodes = paramsNode.children.filter(
@@ -99,14 +97,15 @@ export class PythonParser extends BaseParser {
       );
       for (const paramNode of paramNodes) {
         if (paramNode.type === 'identifier') {
-          funcInfo.parameters.push({ name: paramNode.text, type: null });
+          params.push(paramNode.text);
         } else if (paramNode.type === 'typed_parameter') {
-          const pName = paramNode.children[0]?.text || '<unknown>';
+          const pName = paramNode.children[0]?.text || '?';
           const pType = paramNode.children[2]?.text || null;
-          funcInfo.parameters.push({ name: pName, type: pType });
+          params.push(pType ? `${pName}: ${pType}` : pName);
         }
       }
     }
+    funcInfo.signature = `${name}(${params.join(', ')})`;
 
     return funcInfo;
   }

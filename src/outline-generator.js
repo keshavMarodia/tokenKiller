@@ -117,6 +117,8 @@ export class OutlineGenerator {
     const outline = parser.parse(resolvedPath, content);
     outline.fromCache = false;
 
+    this.compactIfNeeded(outline);
+
     // Cache the result
     this.cache.set(resolvedPath, { hash: contentHash, outline });
 
@@ -167,12 +169,15 @@ export class OutlineGenerator {
    * @returns {Promise<Object>} Search results with line ranges
    */
   async searchByName(filePath, searchName) {
+    if (!searchName) {
+      return { file: filePath, searchName, matches: [], count: 0, error: 'search_name is required' };
+    }
     const outline = await this.generateOutline(filePath);
     const results = [];
+    const needle = searchName.toLowerCase();
 
-    // Search in classes
     for (const cls of outline.classes || []) {
-      if (cls.name.includes(searchName)) {
+      if (cls.name && cls.name.toLowerCase().includes(needle)) {
         results.push({
           type: 'class',
           name: cls.name,
@@ -181,9 +186,8 @@ export class OutlineGenerator {
         });
       }
 
-      // Search methods within class
       for (const method of cls.methods || []) {
-        if (method.name.includes(searchName)) {
+        if (method.name && method.name.toLowerCase().includes(needle)) {
           results.push({
             type: 'method',
             name: `${cls.name}.${method.name}`,
@@ -194,9 +198,8 @@ export class OutlineGenerator {
       }
     }
 
-    // Search in top-level functions (Python)
     for (const func of outline.functions || []) {
-      if (func.name.includes(searchName)) {
+      if (func.name && func.name.toLowerCase().includes(needle)) {
         results.push({
           type: 'function',
           name: func.name,
@@ -206,12 +209,111 @@ export class OutlineGenerator {
       }
     }
 
+    // Go: structs, interfaces, top-level methods
+    for (const s of outline.structs || []) {
+      if (s.name && s.name.toLowerCase().includes(needle)) {
+        results.push({ type: 'struct', name: s.name, lineStart: s.lineStart, lineEnd: s.lineEnd });
+      }
+    }
+    for (const iface of outline.interfaces || []) {
+      if (iface.name && iface.name.toLowerCase().includes(needle)) {
+        results.push({ type: 'interface', name: iface.name, lineStart: iface.lineStart, lineEnd: iface.lineEnd });
+      }
+      for (const method of iface.methods || []) {
+        if (method.name && method.name.toLowerCase().includes(needle)) {
+          results.push({ type: 'method', name: `${iface.name}.${method.name}`, lineStart: method.line, lineEnd: method.line });
+        }
+      }
+    }
+    for (const method of outline.methods || []) {
+      if (method.name && method.name.toLowerCase().includes(needle)) {
+        const prefix = method.receiver ? `(${method.receiver}).` : '';
+        results.push({ type: 'method', name: `${prefix}${method.name}`, lineStart: method.lineStart, lineEnd: method.lineEnd });
+      }
+    }
+
     return {
       file: filePath,
       searchName: searchName,
       matches: results,
       count: results.length,
     };
+  }
+
+  /**
+   * If the outline exceeds ~15K tokens, progressively strip detail so that
+   * the output stays consumable by agents (most have 25K-token read limits).
+   *
+   * Pass 1: drop imports, field declarations, and method signatures (keep names + lines).
+   * Pass 2: if still too large, drop individual field entries entirely and collapse
+   *          methods to a minimal "name:lineStart-lineEnd" list.
+   */
+  compactIfNeeded(outline) {
+    const TOKEN_LIMIT = 15000;
+    const estimate = () => Math.ceil(JSON.stringify(outline).length / 4);
+
+    if (estimate() <= TOKEN_LIMIT) return;
+
+    // Pass 1: strip signatures, parameters, decorators, field details
+    outline._compacted = 'pass1';
+    outline.imports = [];
+
+    const stripMethodDetail = (m) => {
+      delete m.signature;
+      delete m.parameters;
+      delete m.returnType;
+      delete m.modifiers;
+      delete m.type;
+      delete m.decorators;
+    };
+    const stripFieldDetail = (f) => {
+      delete f.declaration;
+      delete f.type;
+      delete f.modifiers;
+    };
+
+    for (const cls of outline.classes || []) {
+      for (const field of cls.fields || []) stripFieldDetail(field);
+      for (const method of cls.methods || []) stripMethodDetail(method);
+    }
+    for (const func of outline.functions || []) stripMethodDetail(func);
+    // Go structures
+    for (const s of outline.structs || []) {
+      for (const field of s.fields || []) stripFieldDetail(field);
+    }
+    for (const iface of outline.interfaces || []) {
+      for (const method of iface.methods || []) stripMethodDetail(method);
+    }
+    for (const method of outline.methods || []) stripMethodDetail(method);
+
+    if (estimate() <= TOKEN_LIMIT) return;
+
+    // Pass 2: collapse fields to counts, methods to name + line range
+    outline._compacted = 'pass2';
+    const collapseMethod = (m) => ({
+      name: m.name,
+      lines: `${m.lineStart || m.line}-${m.lineEnd || m.line}`,
+    });
+    const collapseFields = (container) => {
+      const count = (container.fields || []).length;
+      if (count > 0) {
+        container.fieldCount = count;
+        delete container.fields;
+      }
+    };
+
+    for (const cls of outline.classes || []) {
+      collapseFields(cls);
+      cls.methods = (cls.methods || []).map(collapseMethod);
+    }
+    for (const s of outline.structs || []) {
+      collapseFields(s);
+    }
+    for (const iface of outline.interfaces || []) {
+      iface.methods = (iface.methods || []).map(collapseMethod);
+    }
+    outline.functions = (outline.functions || []).map(collapseMethod);
+    outline.methods = (outline.methods || []).map(collapseMethod);
   }
 
   /**

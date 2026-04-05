@@ -340,18 +340,9 @@ elif [ -d "$HOME/.cursor" ]; then
             [ -f "$CURSOR_CONFIG.backup" ] && BACKUP_FILES+=("$CURSOR_CONFIG.backup")
         fi
     fi
-    echo ""
-else
-    echo -e "${YELLOW}⚠${NC}  Cursor not found (skipping)"
-    echo ""
-fi
 
-###############################################################################
-# Cursor Rule (usage instruction for the AI agent)
-###############################################################################
-CURSOR_RULE_FILE="$HOME/.cursor/rules/code-outline.mdc"
-
-if [ -d "$HOME/.cursor" ]; then
+    # Install Cursor rule (only needed when Cursor runs standalone, not via AI Suite)
+    CURSOR_RULE_FILE="$HOME/.cursor/rules/code-outline.mdc"
     if [ -f "$CURSOR_RULE_FILE" ]; then
         echo -e "   ${BLUE}ℹ️${NC}  Cursor rule already installed (skipping)"
     else
@@ -361,6 +352,9 @@ if [ -d "$HOME/.cursor" ]; then
         echo -e "   ${GREEN}✅${NC} Cursor rule installed (~/.cursor/rules/code-outline.mdc)"
         MODIFIED_FILES+=("$CURSOR_RULE_FILE")
     fi
+    echo ""
+else
+    echo -e "${YELLOW}⚠${NC}  Cursor not found (skipping)"
     echo ""
 fi
 
@@ -608,5 +602,8 @@ echo "💡 Troubleshooting:"
 echo "   • Check logs: ~/.aisuite/logs/servers/code-outline/"
 echo "   • Test manually: npm start (or node src/index.js)"
 echo "   • Read docs/QUICKSTART.md for platform-specific setup"
+echo ""
+echo -e "${YELLOW}⚠  Start a NEW agent session (chat) to load the MCP tools.${NC}"
+echo -e "${YELLOW}   Existing sessions won't pick up newly added MCP servers.${NC}"
 echo "════════════════════════════════════════════════════════════════"
 echo ""

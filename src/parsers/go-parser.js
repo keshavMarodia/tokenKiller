@@ -205,14 +205,17 @@ export class GoParser extends BaseParser {
         }
 
         if (methodName) {
-          // First parameter_list is parameters, rest is return type
           const parametersNode = paramLists[0];
           const resultNode = paramLists.length > 1 ? paramLists[1] : null;
+          const params = parametersNode ? this.parseParameters(parametersNode) : [];
+          const result = resultNode ? resultNode.text : '';
+          const sig = result
+            ? `${methodName}(${params.join(', ')}) ${result}`
+            : `${methodName}(${params.join(', ')})`;
 
           interfaceInfo.methods.push({
             name: methodName,
-            parameters: parametersNode ? this.parseParameters(parametersNode) : [],
-            result: resultNode ? resultNode.text : 'void',
+            signature: sig,
             line: this.getLineNumber(child),
           });
         }
@@ -224,13 +227,18 @@ export class GoParser extends BaseParser {
 
   parseFunction(node) {
     const nameNode = node.childForFieldName('name');
+    const name = nameNode ? nameNode.text : '<anonymous>';
     const parametersNode = node.childForFieldName('parameters');
     const resultNode = node.childForFieldName('result');
+    const params = this.parseParameters(parametersNode);
+    const result = resultNode ? resultNode.text : '';
+    const sig = result
+      ? `func ${name}(${params.join(', ')}) ${result}`
+      : `func ${name}(${params.join(', ')})`;
 
     return {
-      name: nameNode ? nameNode.text : '<anonymous>',
-      parameters: this.parseParameters(parametersNode),
-      result: resultNode ? resultNode.text : 'void',
+      name,
+      signature: sig,
       lineStart: this.getLineNumber(node),
       lineEnd: this.getEndLineNumber(node),
     };
@@ -238,28 +246,31 @@ export class GoParser extends BaseParser {
 
   parseMethod(node) {
     const nameNode = node.childForFieldName('name');
+    const name = nameNode ? nameNode.text : '<anonymous>';
     const receiverNode = node.childForFieldName('receiver');
     const parametersNode = node.childForFieldName('parameters');
     const resultNode = node.childForFieldName('result');
 
     let receiver = '';
     if (receiverNode) {
-      // Extract receiver type from parameter_list
       for (const child of receiverNode.children) {
         if (child.type === 'parameter_declaration') {
           const typeNode = child.childForFieldName('type');
-          if (typeNode) {
-            receiver = typeNode.text;
-          }
+          if (typeNode) receiver = typeNode.text;
         }
       }
     }
 
+    const params = this.parseParameters(parametersNode);
+    const result = resultNode ? resultNode.text : '';
+    const sig = result
+      ? `func (${receiver}) ${name}(${params.join(', ')}) ${result}`
+      : `func (${receiver}) ${name}(${params.join(', ')})`;
+
     return {
-      name: nameNode ? nameNode.text : '<anonymous>',
+      name,
       receiver,
-      parameters: this.parseParameters(parametersNode),
-      result: resultNode ? resultNode.text : 'void',
+      signature: sig,
       lineStart: this.getLineNumber(node),
       lineEnd: this.getEndLineNumber(node),
     };
