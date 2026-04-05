@@ -341,7 +341,23 @@ elif [ -d "$HOME/.cursor" ]; then
         fi
     fi
 
-    # Install Cursor rule (only needed when Cursor runs standalone, not via AI Suite)
+    echo ""
+else
+    echo -e "${YELLOW}⚠${NC}  Cursor not found (skipping)"
+    echo ""
+fi
+
+###############################################################################
+# Cursor Rule Installation
+#
+# Always install when ~/.cursor exists, regardless of whether AI Suite manages
+# the MCP config.  The rule file teaches the AI to prefer code-outline tools.
+#
+# Safety: we only create/overwrite our own file (code-outline.mdc).
+#         mkdir -p is safe for existing dirs; cp only touches our file.
+#         We NEVER delete the directory or any other file.
+###############################################################################
+if [ -d "$HOME/.cursor" ]; then
     CURSOR_RULE_FILE="$HOME/.cursor/rules/code-outline.mdc"
     if [ -f "$CURSOR_RULE_FILE" ]; then
         echo -e "   ${BLUE}ℹ️${NC}  Cursor rule already installed (skipping)"
@@ -353,8 +369,30 @@ elif [ -d "$HOME/.cursor" ]; then
         MODIFIED_FILES+=("$CURSOR_RULE_FILE")
     fi
     echo ""
-else
-    echo -e "${YELLOW}⚠${NC}  Cursor not found (skipping)"
+fi
+
+###############################################################################
+# Claude Code Rule Installation
+#
+# Always install when ~/.claude exists, regardless of whether AI Suite manages
+# the MCP config.  The rule file teaches Claude Code to prefer code-outline
+# tools over reading entire files.
+#
+# Safety: we only create/overwrite our own file (code-outline-tools.md).
+#         mkdir -p is safe for existing dirs; cp only touches our file.
+#         We NEVER delete the directory or any other file.
+###############################################################################
+if [ -d "$HOME/.claude" ]; then
+    CLAUDE_RULE_FILE="$HOME/.claude/rules/code-outline-tools.md"
+    if [ -f "$CLAUDE_RULE_FILE" ]; then
+        echo -e "   ${BLUE}ℹ️${NC}  Claude rule already installed (skipping)"
+    else
+        echo "   Installing Claude Code usage rule..."
+        mkdir -p "$HOME/.claude/rules"
+        cp "$SCRIPT_DIR/rules/code-outline-tools.md" "$CLAUDE_RULE_FILE"
+        echo -e "   ${GREEN}✅${NC} Claude rule installed (~/.claude/rules/code-outline-tools.md)"
+        MODIFIED_FILES+=("$CLAUDE_RULE_FILE")
+    fi
     echo ""
 fi
 
@@ -575,6 +613,10 @@ else
             echo "  • $file"
         done
     fi
+    echo ""
+    echo -e "${GREEN}📜 Rule files:${NC}"
+    [ -f "$HOME/.cursor/rules/code-outline.mdc" ] && echo "  • ~/.cursor/rules/code-outline.mdc (Cursor)"
+    [ -f "$HOME/.claude/rules/code-outline-tools.md" ] && echo "  • ~/.claude/rules/code-outline-tools.md (Claude Code)"
     echo ""
     if [ ${#BACKUP_FILES[@]} -gt 0 ]; then
         echo -e "${BLUE}Backup files created:${NC}"

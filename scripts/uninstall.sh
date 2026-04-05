@@ -151,6 +151,20 @@ if [ -f "$CURSOR_RULE_FILE" ]; then
 fi
 
 ###############################################################################
+# Claude Code Rule Cleanup
+#
+# Safety: only removes our specific file (code-outline-tools.md).
+#         Never touches the ~/.claude/rules/ directory or any other file.
+###############################################################################
+CLAUDE_RULE_FILE="$HOME/.claude/rules/code-outline-tools.md"
+if [ -f "$CLAUDE_RULE_FILE" ]; then
+    echo "🔍 Removing Claude rule..."
+    rm -f "$CLAUDE_RULE_FILE"
+    echo "   ✅ Removed Claude rule"
+    REMOVED+=("Claude (rule)")
+fi
+
+###############################################################################
 # Claude Desktop Cleanup
 ###############################################################################
 if [[ "$OSTYPE" == "darwin"* ]]; then
@@ -200,6 +214,8 @@ else
             echo "  • Claude CLI: Start a new session"
         elif [[ "$platform" == Cursor* ]]; then
             echo "  • Cursor: Quit and restart"
+        elif [[ "$platform" == "Claude (rule)" ]]; then
+            echo "  • Claude Code: Start a new session to pick up rule removal"
         elif [[ "$platform" == "Claude Desktop" ]]; then
             echo "  • Claude Desktop: Quit and restart"
         fi

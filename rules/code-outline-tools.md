@@ -9,8 +9,8 @@ For source files (.java, .py, .js, .jsx, .ts, .tsx, .go) over 200 lines, MUST us
 - **get_outline**: returns structural map (classes, methods, fields, functions) with line numbers. Use as FIRST STEP when exploring a file.
 - **search_code**: finds classes/methods/functions by name (case-insensitive). Use when you already know the name — faster and smaller than get_outline.
 - **extract_lines**: reads a specific line range with numbered output. Use AFTER get_outline or search_code — replaces Read with offset/limit.
-- **analyze_calls**: returns callers and callees of a function. For Java use ClassName.methodName.
-- **get_call_chain**: traces recursive call tree from a function. For Java use ClassName.methodName.
+- **analyze_calls**: returns callers and callees of a function. For methods in classes/structs, use ClassName.methodName.
+- **get_call_chain**: traces recursive call tree from a function. For methods in classes/structs, use ClassName.methodName.
 
 ## Workflow
 1. Know the name? → search_code(file, name) → use lineStart/lineEnd from results → extract_lines(file, lineStart, lineEnd)
@@ -24,3 +24,4 @@ For source files (.java, .py, .js, .jsx, .ts, .tsx, .go) over 200 lines, MUST us
 - Prefer search_code over get_outline when you know the method/class name — much smaller output.
 - get_outline output can be large — scan it for line numbers, don't try to re-read or store the full output.
 - Never read entire large files when outline + targeted extraction achieves the goal.
+- These tools are **single-file only**. For cross-file or codebase-wide search, use whatever search tool is most appropriate. Then use code-outline tools to efficiently read the matching files.
