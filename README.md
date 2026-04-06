@@ -4,9 +4,9 @@
 [Node.js](https://nodejs.org/)
 [MCP](https://modelcontextprotocol.io/)
 
-**Reduce AI token usage by 10-100x when working with large codebases.**
+**Reduce AI token usage by 3-100x when working with large codebases.**
 
-This Model Context Protocol (MCP) server provides compact structural outlines of source code files, allowing AI assistants to understand code organization without reading entire files. Instead of processing 150,000 tokens to find a single method, get a 2,000-token outline and then request only the specific lines needed.
+This Model Context Protocol (MCP) server provides compact structural outlines of source code files, allowing AI assistants to understand code organization without reading entire files. Instead of consuming ~28,000 tokens to read a 2,500-line file, get a ~3,000-token outline and then request only the specific lines needed.
 
 **Compatible with:** AI Suite • Claude CLI • Cursor • Claude Desktop • Any MCP-compatible client
 
@@ -16,32 +16,36 @@ This Model Context Protocol (MCP) server provides compact structural outlines of
 
 ```
 Claude: "Let me find getActivePartitionName in DataProcessor.java"
-→ Reads entire file: 150,000 tokens
-→ Scans 6,000 lines
-→ Finds method at line 1,200
-→ Cost: 150,000 tokens
+→ Reads entire 2,500-line file: ~28,000 tokens
+→ Scans all lines to find method at line 1,200
+→ Cost: ~28,000 tokens
 ```
 
 **After (with this tool):**
 
 ```
 Claude: "Let me get an outline of DataProcessor.java"
-→ Tool returns compact outline: 2,000 tokens
+→ Tool returns compact outline: ~3,000 tokens
 → Finds: getActivePartitionName at lines 1200-1215
-→ Tool extracts just those lines: 500 tokens
-→ Total cost: 2,500 tokens
-→ Savings: 60x reduction!
+→ Tool extracts just those lines: ~500 tokens
+→ Total cost: ~3,500 tokens
+→ Savings: ~8x reduction!
 ```
 
 ## 🔍 Token Savings Examples
 
 
-| Scenario                           | Without Tool | With Tool   | Savings  |
-| ---------------------------------- | ------------ | ----------- | -------- |
-| Find one method in 6K line file    | 150K tokens  | 2.5K tokens | **60x**  |
-| Review 3 methods in same file      | 450K tokens  | 4K tokens   | **112x** |
-| Survey 10 classes (structure only) | 1.5M tokens  | 20K tokens  | **75x**  |
-| Understand full file structure     | 150K tokens  | 2K tokens   | **75x**  |
+| Scenario                                    | Without Tool | With Tool    | Savings  |
+| ------------------------------------------- | ------------ | ------------ | -------- |
+| **Typical (3-100x)**                         |              |              |          |
+| Find one method in 500-line file             | ~6K tokens   | ~1.5K tokens | **~4x**  |
+| Find one method in 2,500-line file           | ~28K tokens  | ~3.5K tokens | **~8x**  |
+| Explore file structure only (2,500 lines)    | ~28K tokens  | ~3K tokens   | **~9x**  |
+| Survey structure of 5 files (~1K lines avg)  | ~50K tokens  | ~5K tokens   | **~10x** |
+| **High-gain (10x+)**                        |              |              |          |
+| Search + extract in 6,000-line file          | ~68K tokens  | ~1K tokens   | **~68x** |
+| Check if method exists in 6,000-line file    | ~68K tokens  | ~500 tokens  | **~136x**|
+| Survey structure of 10 large files (2.5K avg)| ~280K tokens | ~30K tokens  | **~9x** |
 
 
 ## 🚀 Features
@@ -153,7 +157,7 @@ The setup script handles basic configuration automatically. For manual setup, se
 - ✅ **Pre-execution hooks** - Automatic suggestions for large files (AI Suite)
 - ✅ **MCP instructions** - Built-in usage guidelines for AI assistants
 
-**Result:** AI assistants automatically discover and use these tools without manual intervention, achieving 10-100x token savings on every code interaction.
+**Result:** AI assistants automatically discover and use these tools without manual intervention, achieving 3-100x token savings on code interactions.
 
 **For manual configuration or troubleshooting:**  
 📖 [Configuration Guide](docs/CONFIGURATION_GUIDE.md) - Detailed setup instructions
@@ -227,7 +231,7 @@ The enhanced tool descriptions (in `src/index.js`) guide AI agents to:
 - **Always** use `get_outline` first for Java/Python files >200 lines
 - **Prefer** these tools over the built-in Read tool for code navigation
 - **Follow** the workflow: outline → identify → extract
-- **Save** 10-100x tokens on every file interaction
+- **Save** 3-100x tokens on every file interaction
 
 **Note:** The actual guidance AI agents see is embedded in the MCP server's instruction resource and tool descriptions.
 
@@ -263,15 +267,15 @@ The enhanced tool descriptions (in `src/index.js`) guide AI agents to:
   "file": "DataProcessor.java",
   "language": "java",
   "package": "com.example.myproject.data",
-  "totalLines": 6000,
-  "estimatedTokens": 150000,
-  "outlineTokens": 2000,
-  "tokenReduction": 75,
+  "totalLines": 2500,
+  "estimatedTokens": 28000,
+  "outlineTokens": 3000,
+  "tokenReduction": 9,
   "classes": [{
     "name": "DataProcessor",
     "type": "class",
     "lineStart": 50,
-    "lineEnd": 6000,
+    "lineEnd": 2500,
     "fields": [
       {
         "name": "dataSource",
@@ -299,7 +303,7 @@ The enhanced tool descriptions (in `src/index.js`) guide AI agents to:
 }
 ```
 
-**Key Insight:** AI agents now know exactly where each method is without reading 6,000 lines!
+**Key Insight:** AI agents now know exactly where each method is without reading 2,500 lines!
 
 ### Tool 2: extract_lines
 
@@ -337,14 +341,14 @@ The enhanced tool descriptions (in `src/index.js`) guide AI agents to:
   "requestedRange": {"start": 1200, "end": 1215},
   "actualRange": {"start": 1198, "end": 1217},
   "contextLines": 2,
-  "totalLines": 6000,
+  "totalLines": 2500,
   "estimatedTokens": 500,
   "numberedContent":
    "1198│ \n 1199│     /**\n 1200│      * Calculate the active partition based on timestamp and rotation interval.\n 1201│      * Uses offset to handle delayed processing scenarios.\n 1202│      */\n 1203│     private String getActivePartitionName(long timestamp, long rotationIntervalMs, long offsetMs) {\n 1204│         final long adjustedTime = timestamp + offsetMs;\n 1205│         final long partitionIndex = adjustedTime / rotationIntervalMs;\n 1206│         final int index = (int) (partitionIndex % 4);\n 1207│ \n 1208│         // Select partition based on index\n 1209│         final String partition = \"data_partition_\" + index;\n 1210│ \n 1211│         logger.info(\"Active partition: {} (index={}, offset={}ms)\", partition, partitionIndex, offsetMs);\n 1212│         return partition;\n 1213│     }\n 1214│ \n 1215│     private void processNextBatch(final String batchId) throws Exception {\n 1216│         logger.info(\"[batch] {}: Starting batch processing\", batchId);\n 1217│"
 }
 ```
 
-**Result:** 500 tokens instead of 150,000 - perfect for understanding just this method!
+**Result:** ~500 tokens instead of ~28,000 - perfect for understanding just this method!
 
 ### Tool 3: search_code
 
@@ -425,14 +429,14 @@ Here's how AI agents would use this tool in practice:
 User: "Can you explain how getActivePartitionName works?"
 
 Agent's Internal Process:
-1. Call get_outline on DataProcessor.java (2K tokens)
+1. Call get_outline on DataProcessor.java (~3K tokens)
 2. See that getActivePartitionName is at lines 1200-1215
-3. Call extract_lines(1200, 1215, context=5) (600 tokens)
+3. Call extract_lines(1200, 1215, context=5) (~600 tokens)
 4. Analyze the 16 lines of code
 5. Provide explanation to user
 
-Total: 2,600 tokens instead of 150,000
-Savings: 98.3% reduction!
+Total: ~3,600 tokens instead of ~28,000
+Savings: ~8x reduction!
 ```
 
 ## 🛠️ Troubleshooting
@@ -490,7 +494,7 @@ MIT License - Feel free to use and modify for your needs.
 
 ## 💡 Credits
 
-Created to optimize AI agent interaction with large codebases (Claude, Cursor, etc.). Inspired by the need to reduce token usage when working with files like `DataProcessor.java` (6,000+ lines).
+Created to optimize AI agent interaction with large codebases (Claude, Cursor, etc.). Inspired by the need to reduce token usage when working with large source files.
 
 **Key Technologies:**
 
@@ -543,4 +547,4 @@ Special thanks to the open source community for the amazing tools that made this
 
 **Made with ❤️ by [Priyanshu Singh](https://git.soma.salesforce.com/priyanshusingh)**
 
-*Reducing AI token usage by 10-100x, one codebase at a time.* 🚀
+*Reducing AI token usage by 3-100x, one codebase at a time.* 🚀

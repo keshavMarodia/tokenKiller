@@ -192,7 +192,7 @@ Create or edit `~/.aisuite/hooks.json`:
             "description": "Remind about code-outline for large source files",
             "pattern": "\\.(java|py|js|jsx|mjs|cjs|ts|tsx|go)$",
             "minLines": 200,
-            "message": "⚠️ Consider using code-outline tools for this file:\n1. get_outline (see structure)\n2. search_code (find specific code)\n3. extract_lines (read only what you need)\n\nThis can save 10-100x tokens compared to reading the full file."
+            "message": "⚠️ Consider using code-outline tools for this file:\n1. get_outline (see structure)\n2. search_code (find specific code)\n3. extract_lines (read only what you need)\n\nThis can save 3-100x tokens compared to reading the full file."
           }
         ]
       }
@@ -236,7 +236,7 @@ if [[ "$EXTENSION" =~ ^(java|py|js|jsx|mjs|cjs|ts|tsx|go)$ ]]; then
     echo "   2. search_code → find by name"
     echo "   3. extract_lines → read only what you need"
     echo ""
-    echo "   Token savings: ~${LINE_COUNT}00 tokens → ~2000 tokens (${LINE_COUNT}x reduction)"
+    echo "   Token savings: read full file vs outline + targeted extract (~3-100x reduction)"
     # Return success to continue with Read if assistant still wants to
     exit 0
   fi
@@ -487,7 +487,7 @@ If missing, ensure you're running the latest version of the server.
     "Read": {
       "filePatterns": ["**/*.{java,py,js,jsx,ts,tsx,go}"],
       "minLines": 200,
-      "suggestion": "Consider code-outline tools for 10-100x token savings"
+      "suggestion": "Consider code-outline tools for 3-100x token savings"
     }
   }
 }

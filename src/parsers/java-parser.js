@@ -9,10 +9,10 @@
  * - Methods (with signatures, parameters, return types)
  * - Inner classes
  *
- * Token Reduction Example:
- * - Full Java file: 150,000 tokens
- * - Outline: 2,000 tokens
- * - Reduction: 75x
+ * Token Reduction Example (2,500-line file):
+ * - Full Java file: ~28,000 tokens
+ * - Outline: ~3,000 tokens
+ * - Reduction: ~9x
  */
 
 import Parser from 'tree-sitter';

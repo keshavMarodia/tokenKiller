@@ -4,7 +4,7 @@
  * Code Outline MCP Server
  *
  * Provides compact code structure outlines to Claude,
- * reducing token usage by 10-100x when working with large files.
+ * reducing token usage by 3-100x when working with large files.
  *
  * Tools provided:
  * 1. get_outline - Get structural outline of a file
@@ -45,7 +45,7 @@ import { CallGraphAnalyzer } from './call-graph-analyzer.js';
 const generator = new OutlineGenerator();
 const callGraphAnalyzer = new CallGraphAnalyzer();
 
-const SERVER_INSTRUCTIONS = `For source files (.java, .py, .js, .jsx, .ts, .tsx, .go) over 200 lines, MUST use code-outline tools instead of Read (10-100x token savings):
+const SERVER_INSTRUCTIONS = `For source files (.java, .py, .js, .jsx, .ts, .tsx, .go) over 200 lines, MUST use code-outline tools instead of Read (3-100x token savings):
 
 ## Tools
 - get_outline: returns structural map (classes, methods, fields, functions) with line numbers. Use as FIRST STEP when exploring a file.

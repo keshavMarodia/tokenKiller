@@ -3,7 +3,7 @@ name: code-outline-tools
 description: Use code-outline MCP tools for efficient source file exploration
 ---
 
-For source files (.java, .py, .js, .jsx, .ts, .tsx, .go) over 200 lines, MUST use code-outline tools instead of Read (10-100x token savings):
+For source files (.java, .py, .js, .jsx, .ts, .tsx, .go) over 200 lines, MUST use code-outline tools instead of Read (3-100x token savings):
 
 ## Tools
 - **get_outline**: returns structural map (classes, methods, fields, functions) with line numbers. Use as FIRST STEP when exploring a file.

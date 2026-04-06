@@ -43,9 +43,10 @@ if [[ "$EXTENSION" =~ ^(java|py|js|jsx|mjs|cjs|ts|tsx|go)$ ]]; then
   LINE_COUNT=$(wc -l < "$FILE_PATH" 2>/dev/null || echo "0")
 
   if [ "$LINE_COUNT" -gt 200 ]; then
-    # Calculate estimated token savings
-    FULL_FILE_TOKENS=$((LINE_COUNT * 25))
-    OUTLINE_TOKENS=2000
+    # Estimate tokens: ~12 tokens/line avg (chars/4 heuristic, ~48 chars/line avg)
+    FULL_FILE_TOKENS=$((LINE_COUNT * 12))
+    # Outline grows with file size: base ~800 tokens + ~1 token per line
+    OUTLINE_TOKENS=$((800 + LINE_COUNT))
     REDUCTION=$((FULL_FILE_TOKENS / OUTLINE_TOKENS))
 
     echo ""
