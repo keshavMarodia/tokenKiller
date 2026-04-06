@@ -10,13 +10,26 @@ For source files (.java, .py, .js, .jsx, .ts, .tsx, .go) over 200 lines, MUST us
 - **get_call_chain**: traces recursive call tree from a function. For methods in classes/structs, use ClassName.methodName.
 
 ## Workflow
-1. Know the name? → search_code(file, name) → use lineStart/lineEnd from results → extract_lines(file, lineStart, lineEnd)
-2. Exploring? → get_outline(file) → scan output for line numbers → extract_lines(file, lineStart, lineEnd)
-3. Call graph? → search_code(file, name) to get ClassName.methodName → analyze_calls or get_call_chain
-- get_outline and search_code always output line numbers — pass those to extract_lines to read the actual code.
+
+```
+Need to read source code?
+  ├─ File < 200 lines → Read is fine
+  ├─ Know the method/class name?
+  │   → search_code(file, name) → extract_lines(file, start, end)
+  ├─ Exploring unfamiliar file?
+  │   → get_outline(file) → scan for line numbers → extract_lines(file, start, end)
+  ├─ Need call graph?
+  │   → search_code(file, name) → analyze_calls or get_call_chain
+  └─ Cross-file search?
+      → Grep first, then search_code + extract_lines on matching files
+```
+
+- get_outline and search_code always output line numbers — pass those to extract_lines.
 - Never call extract_lines without first getting line numbers from get_outline or search_code.
 
 ## Rules
+- NEVER call Read on a source file > 200 lines without first trying search_code or get_outline.
+- NEVER use Read with offset/limit as a substitute for extract_lines.
 - All file_path args MUST be absolute paths.
 - Prefer search_code over get_outline when you know the method/class name — much smaller output.
 - get_outline output can be large — scan it for line numbers, don't try to re-read or store the full output.
