@@ -24,6 +24,24 @@ The setup script will:
 
 **Then restart your platform(s) and you're done!**
 
+### Pro tip: Add project-level rules
+
+The global rules are installed automatically, but adding a project-level rule makes agents use code-outline tools more consistently in that project.
+
+**For Cursor** — copy into your project:
+
+```bash
+cp config/templates/cursor-rule.mdc <your-project>/.cursor/rules/code-outline.mdc
+```
+
+**For Claude Code** — copy into your project root:
+
+```bash
+cp rules/code-outline-tools.md <your-project>/CLAUDE.md
+```
+
+If you already have a `CLAUDE.md`, append the contents instead.
+
 ---
 
 ## 📋 Manual Installation
