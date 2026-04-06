@@ -1,7 +1,7 @@
 {
   "name": "claude-code-outline-mcp",
   "version": "1.1.0",
-  "description": "MCP server providing compact code outlines to reduce AI token usage by 10-100x. Now with TypeScript, Go support, and MCP instructions. Compatible with AI Suite, Claude CLI, Cursor, and Claude Desktop.",
+  "description": "MCP server providing compact code outlines to reduce AI token usage by 3-100x. Supports Java, Python, JavaScript, TypeScript, and Go. Compatible with AI Suite, Claude CLI, Cursor, and Claude Desktop.",
   "main": "src/index.js",
   "type": "module",
   "scripts": {

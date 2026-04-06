@@ -117,7 +117,7 @@ mkdir -p ~/.claude/plugins/marketplaces/local/code-outline
 {
   "name": "code-outline",
   "version": "1.0.0",
-  "description": "MCP server providing compact code outlines to reduce AI token usage by 10-100x",
+  "description": "MCP server providing compact code outlines to reduce AI token usage by 3-100x",
   "author": {
     "name": "Priyanshu Singh"
   },
@@ -269,7 +269,7 @@ No special syntax needed - just ask naturally:
 1. **Claude sees the tools**: MCP server exposes tools to Claude at startup
 2. **Smart selection**: Enhanced descriptions guide Claude when to use each tool
 3. **Automatic workflow**: Claude chains tools (outline → search → extract)
-4. **Token savings**: 10-100x fewer tokens per interaction
+4. **Token savings**: 3-100x fewer tokens per interaction
 
 **You don't need to manually invoke tools** - Claude does it automatically based on your request!
 
@@ -384,4 +384,4 @@ Use this before/after uninstalling to verify servers are properly stopped.
 
 **Happy coding! 🚀**
 
-Your AI assistant can now navigate large codebases 10-100x more efficiently!
+Your AI assistant can now navigate large codebases 3-100x more efficiently!

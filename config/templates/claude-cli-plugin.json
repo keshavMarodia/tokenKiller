@@ -1,7 +1,7 @@
 {
   "name": "code-outline",
   "version": "1.0.0",
-  "description": "MCP server providing compact code outlines to reduce AI token usage by 10-100x",
+  "description": "MCP server providing compact code outlines to reduce AI token usage by 3-100x",
   "author": {
     "name": "Priyanshu Singh"
   },
