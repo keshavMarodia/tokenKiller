@@ -15,9 +15,11 @@ chmod +x ./scripts/setup.sh
 
 The setup script will:
 
-- ✅ Install dependencies
-- ✅ Test the server
-- ✅ Automatically configure **AI Suite**, **Claude CLI** (standalone or via AI Suite), **Cursor**, and **Claude Desktop**
+- ✅ Install dependencies and test the server
+- ✅ Auto-configure whichever platforms you have — AI Suite, Claude CLI, Cursor, Claude Desktop
+- ✅ Install usage rules for Cursor (`~/.cursor/rules/`) and Claude (`~/.claude/rules/`)
+- ✅ Set up eager tool loading, auto-approval, and pre-execution hooks
+- ✅ Create backups of any config files it modifies
 - ✅ Skip platforms that aren't installed
 
 **Then restart your platform(s) and you're done!**
