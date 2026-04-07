@@ -15,11 +15,11 @@ For source files (.java, .py, .js, .jsx, .ts, .tsx, .go) over 200 lines, MUST us
 Need to read source code?
   ├─ File < 200 lines → Read is fine
   ├─ Know the method/class name?
-  │   → search_code(file, name) → extract_lines(file, start, end)
+  │   → search_code(file_path, search_name) → extract_lines(file_path, start_line, end_line)
   ├─ Exploring unfamiliar file?
-  │   → get_outline(file) → scan for line numbers → extract_lines(file, start, end)
+  │   → get_outline(file_path) → scan for line numbers → extract_lines(file_path, start_line, end_line)
   ├─ Need call graph?
-  │   → search_code(file, name) → analyze_calls or get_call_chain
+  │   → search_code(file_path, search_name) → analyze_calls(file_path, function_name) or get_call_chain(file_path, function_name)
   └─ Cross-file search?
       → Grep first, then search_code + extract_lines on matching files
 ```
