@@ -8,6 +8,7 @@
   "env": {},
   "name": "Code Outline",
   "command": "{{START_SCRIPT}}",
+  "transport": "stdio",
   "config": { "toolLoadingStrategy": "eager" },
   "alwaysAllow": [
     "get_outline",

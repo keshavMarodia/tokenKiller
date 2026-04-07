@@ -71,16 +71,19 @@ REMOVED=()
 ###############################################################################
 # AI Suite Cleanup
 #
-# AI Suite tracks plugins in three places:
+# AI Suite tracks plugins in four places:
 #   1. ~/.aisuite/registry.json          — plugin metadata & install info
 #   2. ~/.aisuite/marketplaces/aisuite/plugins/code-outline/  — runtime dir
 #      (auto-created by AI Suite from registry; symlinks + .mcp.json)
 #   3. ~/.aisuite/hooks/  + hooks.json   — optional file-size hooks
+#   4. Cache directories                 — CRITICAL: stale cache can override config
 #
-# All three must be cleaned for a complete removal.
+# All four must be cleaned for a complete removal. If cache is not cleaned,
+# platforms may load stale cached configs instead of checking marketplace dirs.
 ###############################################################################
 AISUITE_REGISTRY="$HOME/.aisuite/registry.json"
 AISUITE_MARKETPLACE_DIR="$HOME/.aisuite/marketplaces/aisuite/plugins/code-outline"
+AISUITE_CACHE="$HOME/.aisuite/cache/code-outline"
 
 if [ -f "$AISUITE_REGISTRY" ] && grep -q '"code-outline"' "$AISUITE_REGISTRY" 2>/dev/null; then
     echo "🔍 Removing from AI Suite registry..."
@@ -92,6 +95,13 @@ if [ -d "$AISUITE_MARKETPLACE_DIR" ]; then
     rm -rf "$AISUITE_MARKETPLACE_DIR"
     echo "   ✅ Removed marketplace directory"
     REMOVED+=("AI Suite (marketplace)")
+fi
+
+if [ -d "$AISUITE_CACHE" ]; then
+    echo "🔍 Removing AI Suite cache..."
+    rm -rf "$AISUITE_CACHE"
+    echo "   ✅ Removed cache directory"
+    REMOVED+=("AI Suite (cache)")
 fi
 
 ###############################################################################
@@ -117,8 +127,10 @@ fi
 # Claude CLI (Standalone) Cleanup
 ###############################################################################
 CLAUDE_CLI_DIR="$HOME/.claude"
-CLAUDE_CLI_PLUGINS="$CLAUDE_CLI_DIR/plugins/marketplaces/local/code-outline"
+CLAUDE_CLI_PLUGINS="$CLAUDE_CLI_DIR/plugins/marketplaces/local/plugins/code-outline"
 CLAUDE_SETTINGS="$CLAUDE_CLI_DIR/settings.json"
+CLAUDE_CACHE_AISUITE="$CLAUDE_CLI_DIR/plugins/cache/aisuite/code-outline"
+CLAUDE_CACHE_LOCAL="$CLAUDE_CLI_DIR/plugins/cache/local/code-outline"
 
 if [ -d "$CLAUDE_CLI_PLUGINS" ]; then
     echo "🔍 Removing Claude CLI plugin..."
@@ -130,6 +142,36 @@ fi
 if [ -f "$CLAUDE_SETTINGS" ] && grep -q '"code-outline@local"' "$CLAUDE_SETTINGS" 2>/dev/null; then
     echo "🔍 Removing from Claude CLI settings..."
     "$NODE_CMD" "$APPLY_CONFIG" remove claude-cli-settings "$CLAUDE_SETTINGS" && REMOVED+=("Claude CLI (settings)")
+fi
+
+# Clean up cached plugin configurations
+if [ -d "$CLAUDE_CACHE_AISUITE" ]; then
+    echo "🔍 Removing Claude CLI cache (aisuite)..."
+    rm -rf "$CLAUDE_CACHE_AISUITE"
+    echo "   ✅ Removed cache directory"
+    REMOVED+=("Claude CLI (cache-aisuite)")
+fi
+
+if [ -d "$CLAUDE_CACHE_LOCAL" ]; then
+    echo "🔍 Removing Claude CLI cache (local)..."
+    rm -rf "$CLAUDE_CACHE_LOCAL"
+    echo "   ✅ Removed cache directory"
+    REMOVED+=("Claude CLI (cache-local)")
+fi
+
+# Clean up marketplace.json if code-outline is the only plugin
+MARKETPLACE_JSON="$CLAUDE_CLI_DIR/plugins/marketplaces/local/.claude-plugin/marketplace.json"
+MARKETPLACE_PLUGINS_DIR="$CLAUDE_CLI_DIR/plugins/marketplaces/local/plugins"
+if [ -f "$MARKETPLACE_JSON" ]; then
+    # Count plugins in marketplace (excluding code-outline which we're removing)
+    REMAINING_PLUGINS=$(find "$MARKETPLACE_PLUGINS_DIR" -mindepth 1 -maxdepth 1 -type d ! -name "code-outline" 2>/dev/null | wc -l | tr -d ' ')
+    if [ "$REMAINING_PLUGINS" = "0" ]; then
+        echo "🔍 Removing local marketplace.json (last plugin)..."
+        rm -f "$MARKETPLACE_JSON"
+        rmdir "$CLAUDE_CLI_DIR/plugins/marketplaces/local/.claude-plugin" 2>/dev/null || true
+        echo "   ✅ Removed marketplace metadata"
+        REMOVED+=("Claude CLI (marketplace.json)")
+    fi
 fi
 
 ###############################################################################

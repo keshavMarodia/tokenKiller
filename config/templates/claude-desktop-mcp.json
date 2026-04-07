@@ -1,5 +1,6 @@
 {
   "command": "{{START_SCRIPT}}",
+  "transport": "stdio",
   "config": { "toolLoadingStrategy": "eager" },
   "disabled": false,
   "alwaysAllow": [

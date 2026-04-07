@@ -16,8 +16,9 @@ export class JavaScriptParser extends BaseParser {
   constructor() {
     super();
     this.parser = new Parser();
-    // tree-sitter-javascript exports {language: ..., nodeTypeInfo: ...}
-    this.parser.setLanguage(JavaScript.language || JavaScript);
+    // Pass the module namespace object { name, language }, same as java/python/go parsers.
+    // Passing only JavaScript.language (the External) can leave tree.language.nodeSubclasses
+    this.parser.setLanguage(JavaScript);
   }
 
   parse(filePath, content) {

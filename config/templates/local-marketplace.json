@@ -1,0 +1,21 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "local",
+  "description": "Local MCP plugins for development and testing",
+  "owner": {
+    "name": "Local Developer"
+  },
+  "plugins": [
+    {
+      "name": "code-outline",
+      "description": "MCP server providing compact code outlines to reduce AI token usage by 3-100x",
+      "version": "1.0.0",
+      "author": {
+        "name": "{{AUTHOR_NAME}}"
+      },
+      "source": "./code-outline",
+      "category": "development",
+      "strict": false
+    }
+  ]
+}
