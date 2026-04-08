@@ -35,17 +35,17 @@ Claude: "Let me get an outline of DataProcessor.java"
 ## 🔍 Token Savings Examples
 
 
-| Scenario                                    | Without Tool | With Tool    | Savings  |
-| ------------------------------------------- | ------------ | ------------ | -------- |
-| **Typical (3-100x)**                         |              |              |          |
-| Find one method in 500-line file             | ~6K tokens   | ~1.5K tokens | **~4x**  |
-| Find one method in 2,500-line file           | ~28K tokens  | ~3.5K tokens | **~8x**  |
-| Explore file structure only (2,500 lines)    | ~28K tokens  | ~3K tokens   | **~9x**  |
-| Survey structure of 5 files (~1K lines avg)  | ~50K tokens  | ~5K tokens   | **~10x** |
-| **High-gain (10x+)**                        |              |              |          |
-| Search + extract in 6,000-line file          | ~68K tokens  | ~1K tokens   | **~68x** |
-| Check if method exists in 6,000-line file    | ~68K tokens  | ~500 tokens  | **~136x**|
-| Survey structure of 10 large files (2.5K avg)| ~280K tokens | ~30K tokens  | **~9x** |
+| Scenario                                            | Without Tool | With Tool    | Savings  |
+| --------------------------------------------------- | ------------ | ------------ | -------- |
+| **Typical (3-100x)**                                |              |              |          |
+| Find one method in 500-line file                    | ~6K tokens   | ~1.5K tokens | **~4x**  |
+| Find one method in 2,500-line file                  | ~28K tokens  | ~3.5K tokens | **~8x**  |
+| Explore file structure only (2,500 lines)           | ~28K tokens  | ~3K tokens   | **~9x**  |
+| Survey structure of 5 files (~1K lines avg)         | ~50K tokens  | ~5K tokens   | **~10x** |
+| **High-gain (10x+)**                                |              |              |          |
+| Search + extract in 6,000-line file                 | ~68K tokens  | ~1K tokens   | **~68x** |
+| Read entire 6,000-line file to understand structure | ~68K tokens  | ~1000 tokens | **~68x** |
+| Survey structure of 10 large files (2.5K avg)       | ~280K tokens | ~30K tokens  | **~9x**  |
 
 
 ## 🚀 Features
@@ -154,11 +154,12 @@ See [docs/QUICKSTART.md](docs/QUICKSTART.md) for detailed manual installation in
 ### Prerequisites
 
 **Choose ONE of:**
+
 - **Node.js** ≥ 18.0.0 OR **Bun** ≥ 1.0.0 - Native installation
 
 **Plus:**
-- One or more of: AI Suite, Claude CLI, Cursor, or Claude Desktop
 
+- One or more of: AI Suite, Claude CLI, Cursor, or Claude Desktop
 
 ## 🔧 Configuration
 
