@@ -3,6 +3,7 @@
     "code-outline": {
       "command": "{{START_SCRIPT}}",
       "cwd": "{{SCRIPT_DIR}}",
+      "transport": "stdio",
       "config": { "toolLoadingStrategy": "eager" }
     }
   }

@@ -271,7 +271,7 @@ fi
 ###############################################################################
 echo "🔍 Checking for Claude CLI..."
 CLAUDE_CLI_DIR="$HOME/.claude"
-CLAUDE_CLI_PLUGINS="$CLAUDE_CLI_DIR/plugins/marketplaces/local"
+CLAUDE_CLI_PLUGINS="$CLAUDE_CLI_DIR/plugins/marketplaces/local/plugins"
 
 if [ ! -f "$AISUITE_REGISTRY" ] && ([ -d "$CLAUDE_CLI_DIR" ] || command -v claude &> /dev/null); then
     echo -e "${GREEN}✅${NC} Claude CLI detected (standalone)"
@@ -284,12 +284,15 @@ if [ ! -f "$AISUITE_REGISTRY" ] && ([ -d "$CLAUDE_CLI_DIR" ] || command -v claud
         echo "   Configuring Claude CLI plugin..."
 
         PLUGIN_DIR="$CLAUDE_CLI_PLUGINS/code-outline"
-        EXTRA_VARS=',"CLAUDE_CLI_PLUGINS":"'"$CLAUDE_CLI_PLUGINS"'"'
+        MARKETPLACE_DIR="$CLAUDE_CLI_PLUGINS/.."
+        EXTRA_VARS=',"CLAUDE_CLI_PLUGINS":"'"$CLAUDE_CLI_PLUGINS"'","AUTHOR_NAME":"Priyanshu Singh"'
 
         "$NODE_CMD" "$APPLY_CONFIG" apply-claude-cli-plugin "$PLUGIN_DIR" "$TEMPLATE_DIR"
-        cp "$PLUGIN_DIR/plugin.json" "$CONFIG_DIR/claude-cli-plugin.json" 2>/dev/null || true
+        cp "$PLUGIN_DIR/.claude-plugin/plugin.json" "$CONFIG_DIR/claude-cli-plugin.json" 2>/dev/null || true
 
         "$NODE_CMD" "$APPLY_CONFIG" apply-claude-cli-mcp "$PLUGIN_DIR" "$TEMPLATE_DIR" "$(vars_json "$EXTRA_VARS")"
+
+        "$NODE_CMD" "$APPLY_CONFIG" apply-claude-cli-marketplace "$MARKETPLACE_DIR" "$TEMPLATE_DIR" "$(vars_json "$EXTRA_VARS")"
 
         "$NODE_CMD" "$APPLY_CONFIG" apply-claude-cli-settings "$CLAUDE_SETTINGS" "$TEMPLATE_DIR" "$(vars_json "$EXTRA_VARS")"
 

@@ -28,7 +28,7 @@ const LANG_CONFIGS = {
     extractCalls: extractJavaCalls,
   },
   javascript: {
-    grammar: JavaScript.language || JavaScript,
+    grammar: JavaScript,
     extractFunctions: extractJsFunctions,
     extractCalls: extractJsCalls,
   },

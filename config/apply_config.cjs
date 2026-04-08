@@ -123,8 +123,9 @@ function applyHooks(hooksJsonPath, templateDir, variables) {
 function applyClaudeCliPlugin(pluginDir, templateDir) {
   const pluginData = loadTemplate(templateDir, "claude-cli-plugin.json");
 
-  fs.mkdirSync(pluginDir, { recursive: true });
-  writeJson(path.join(pluginDir, "plugin.json"), pluginData);
+  const claudePluginDir = path.join(pluginDir, ".claude-plugin");
+  fs.mkdirSync(claudePluginDir, { recursive: true });
+  writeJson(path.join(claudePluginDir, "plugin.json"), pluginData);
 }
 
 function applyClaudeCliMcp(pluginDir, templateDir, variables) {
@@ -141,6 +142,48 @@ function applyClaudeCliMcp(pluginDir, templateDir, variables) {
   }
 
   console.log("   Claude CLI .mcp.json created (native mode)");
+}
+
+function applyClaudeCliMarketplace(marketplaceDir, templateDir, variables) {
+  const templateData = loadTemplate(
+    templateDir,
+    "local-marketplace.json",
+    variables
+  );
+  const codeOutlinePlugin = templateData.plugins.find(p => p.name === "code-outline");
+
+  const marketplacePath = path.join(marketplaceDir, "marketplace.json");
+
+  if (fs.existsSync(marketplacePath)) {
+    backup(marketplacePath);
+    const existing = readJson(marketplacePath);
+
+    // Ensure plugins array exists
+    if (!existing.plugins) existing.plugins = [];
+
+    // Find and update or append code-outline plugin
+    const existingIdx = existing.plugins.findIndex(p => p.name === "code-outline");
+    if (existingIdx >= 0) {
+      existing.plugins[existingIdx] = codeOutlinePlugin;
+      console.log("   📋 Updated code-outline in marketplace.json");
+    } else {
+      existing.plugins.push(codeOutlinePlugin);
+      console.log("   📋 Added code-outline to marketplace.json");
+    }
+
+    writeJson(marketplacePath, existing);
+  } else {
+    // Create new marketplace.json with template data
+    writeJson(marketplacePath, templateData);
+    console.log("   📋 Created marketplace.json");
+  }
+
+  if (variables.CONFIG_DIR) {
+    writeJson(
+      path.join(variables.CONFIG_DIR, "local-marketplace.json"),
+      templateData
+    );
+  }
 }
 
 function applyClaudeCliSettings(settingsPath, templateDir, variables) {
@@ -304,6 +347,9 @@ function main() {
         break;
       case "apply-claude-cli-mcp":
         applyClaudeCliMcp(args[1], args[2], JSON.parse(args[3]));
+        break;
+      case "apply-claude-cli-marketplace":
+        applyClaudeCliMarketplace(args[1], args[2], JSON.parse(args[3]));
         break;
       case "apply-claude-cli-settings":
         applyClaudeCliSettings(args[1], args[2], JSON.parse(args[3]));
