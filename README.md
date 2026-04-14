@@ -50,10 +50,13 @@ Claude: "Let me get an outline of DataProcessor.java"
 
 ## 🚀 Features
 
-- **Compact Outlines**: Generate structural summaries of Java, Python, JavaScript, TypeScript, and Go files
-- **Line-Range Extraction**: Read only the code you need
+- **Compact Outlines**: Generate structural summaries of Java, Python, JavaScript, TypeScript, and Go files with full inner class support
+- **Inner Class Detection**: Recursively parses nested classes with complete method and field visibility
+- **Line-Range Extraction**: Read single or multiple line ranges in one call (3-10x fewer tool calls)
+- **Cross-File Search**: Find classes/methods across entire directories without manual iteration
 - **Smart Caching**: Avoid re-parsing unchanged files
-- **Method Search**: Find methods/classes/functions by name
+- **Method Search**: Find methods/classes/functions by name, including inner classes
+- **Call Graph Analysis**: Bidirectional call graph showing both callers and callees
 - **Token Metrics**: Built-in token usage tracking
 - **Multi-Language Support**: Java, Python, JavaScript/JSX, TypeScript/TSX, Go
 
@@ -194,7 +197,7 @@ The setup script handles basic configuration automatically. For manual setup, se
 
 > "Please prefer using code-outline MCP tools to optimize token usage for large files."
 
-That's it! The agent will then use `get_outline`, `extract_lines`, `search_code`, `analyze_calls`, `get_call_chain`, and `cache_stats` automatically.
+That's it! The agent will then use `get_outline`, `extract_lines`, `search_code`, `search_code_in_directory`, `analyze_calls`, `get_call_chain`, and `cache_stats` automatically.
 
 ## 🤖 How AI Agents (Claude, Cursor) Discover and Use These Tools
 
@@ -243,12 +246,13 @@ Ask your AI agent (Claude, Cursor, etc.) in any conversation:
 
 Expected response should include:
 
-- ✅ `get_outline` - Get structural outline of files
-- ✅ `extract_lines` - Extract specific line ranges  
-- ✅ `search_code` - Search for methods/classes by name
-- ✅ `cache_stats` - View MCP server statistics
-- ✅ `analyze_calls` - Analyze function call relationships
+- ✅ `get_outline` - Get structural outline of files (includes full inner class structure)
+- ✅ `extract_lines` - Extract single or multiple line ranges in one call
+- ✅ `search_code` - Search for methods/classes by name in a single file (finds inner classes too)
+- ✅ `search_code_in_directory` - Search across multiple files in a directory
+- ✅ `analyze_calls` - Analyze function call relationships (bidirectional: callers + callees)
 - ✅ `get_call_chain` - Trace function execution flow
+- ✅ `cache_stats` - View MCP server statistics
 
 ### Tool Selection Logic
 
@@ -333,18 +337,24 @@ The enhanced tool descriptions (in `src/index.js`) guide AI agents to:
 
 ### Tool 2: extract_lines
 
-**Purpose:** Extract specific lines from a file
+**Purpose:** Extract specific line range(s) from a file
 
-**When to use:** AFTER get_outline to read only the code you need
+**When to use:** AFTER get_outline to read only the code you need. Supports extracting multiple ranges in one call.
 
 **Parameters:**
 
+**Single range (original API):**
 - `file_path` (required): Path to source file
 - `start_line` (required): Start line number (1-indexed)
 - `end_line` (required): End line number (1-indexed)
 - `context` (optional): Extra lines before/after for context (default: 0)
 
-**Example:**
+**Multiple ranges (new API):**
+- `file_path` (required): Path to source file
+- `ranges` (required): Array of `{start_line, end_line}` objects
+- `context` (optional): Extra lines before/after for each range (default: 0)
+
+**Example (single range):**
 
 ```javascript
 // After seeing the outline, the agent extracts just the method:
@@ -354,6 +364,24 @@ The enhanced tool descriptions (in `src/index.js`) guide AI agents to:
     "file_path": "DataProcessor.java",
     "start_line": 1200,
     "end_line": 1215,
+    "context": 2
+  }
+}
+```
+
+**Example (multiple ranges):**
+
+```javascript
+// Extract 3 methods in one call (saves 2 tool calls):
+{
+  "tool": "extract_lines",
+  "arguments": {
+    "file_path": "DataProcessor.java",
+    "ranges": [
+      {"start_line": 1200, "end_line": 1215},
+      {"start_line": 1500, "end_line": 1550},
+      {"start_line": 2000, "end_line": 2100}
+    ],
     "context": 2
   }
 }
@@ -378,9 +406,9 @@ The enhanced tool descriptions (in `src/index.js`) guide AI agents to:
 
 ### Tool 3: search_code
 
-**Purpose:** Find methods/classes by name
+**Purpose:** Find methods/classes by name in a single file
 
-**When to use:** When you know the name but not the location
+**When to use:** When you know the name but not the location within a specific file. Now also finds inner/nested classes!
 
 **Parameters:**
 
@@ -423,7 +451,65 @@ The enhanced tool descriptions (in `src/index.js`) guide AI agents to:
 }
 ```
 
-### Tool 4: cache_stats
+### Tool 4: search_code_in_directory
+
+**Purpose:** Find methods/classes by name across multiple files in a directory
+
+**When to use:** When you know the name but not which file it's in. Perfect for exploring large codebases.
+
+**Parameters:**
+
+- `directory_path` (required): Absolute path to directory to search in
+- `search_name` (required): Name to search for (partial match)
+- `file_pattern` (optional): Glob pattern to filter files (default: `**/*.{java,py,js,jsx,ts,tsx,go}`)
+- `max_results` (optional): Maximum results to return (default: 50)
+
+**Example:**
+
+```javascript
+{
+  "tool": "search_code_in_directory",
+  "arguments": {
+    "directory_path": "/Users/dev/project/src",
+    "search_name": "RecordProcessor"
+  }
+}
+```
+
+**Output:**
+
+```json
+{
+  "searchTerm": "RecordProcessor",
+  "directory": "/Users/dev/project/src",
+  "pattern": "**/*.{java,py,js,jsx,ts,tsx,go}",
+  "filesSearched": 150,
+  "totalFiles": 150,
+  "resultCount": 3,
+  "results": [
+    {
+      "type": "class",
+      "name": "RecordProcessor",
+      "lineStart": 45,
+      "lineEnd": 250,
+      "file": "data/RecordProcessor.java",
+      "absolutePath": "/Users/dev/project/src/data/RecordProcessor.java"
+    },
+    {
+      "type": "method",
+      "name": "DataService.processRecords",
+      "lineStart": 100,
+      "lineEnd": 150,
+      "file": "services/DataService.java",
+      "absolutePath": "/Users/dev/project/src/services/DataService.java"
+    }
+  ]
+}
+```
+
+**Result:** Find classes across 150 files in one call instead of 150 individual searches!
+
+### Tool 5: cache_stats
 
 **Purpose:** View caching statistics
 

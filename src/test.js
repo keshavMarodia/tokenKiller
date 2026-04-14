@@ -77,7 +77,7 @@ async function test() {
 
       const preview = extracted.lines.slice(0, 5);
       preview.forEach((line, idx) => {
-        const lineNum = extracted.actualRange.start + idx;
+        const lineNum = extracted.actualRange.start_line + idx;
         console.log(`   ${lineNum.toString().padStart(5, ' ')}│ ${line}`);
       });
 

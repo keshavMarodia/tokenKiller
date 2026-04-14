@@ -73,7 +73,7 @@ export class JavaParser extends BaseParser {
     );
 
     for (const typeNode of typeDeclarations) {
-      outline.classes.push(this.parseTypeDeclaration(typeNode, content));
+      outline.classes.push(this.parseTypeDeclaration(typeNode, content, null, 0));
     }
 
     // Calculate outline size
@@ -87,20 +87,25 @@ export class JavaParser extends BaseParser {
   }
 
   /**
-   * Parse class or interface declaration
+   * Parse class or interface declaration (recursively for inner classes)
    *
    * @param {Object} node - Tree-sitter node
    * @param {string} content - Full file content
+   * @param {string} parentName - Parent class name (null for top-level)
+   * @param {number} depth - Nesting depth (for recursion limit)
    * @returns {Object} Class/interface structure
    */
-  parseTypeDeclaration(node, content) {
+  parseTypeDeclaration(node, content, parentName = null, depth = 0) {
+    const MAX_DEPTH = 10; // Prevent stack overflow
     const isInterface = node.type === 'interface_declaration';
     const nameNode = node.childForFieldName('name');
     const name = nameNode ? nameNode.text : '<anonymous>';
+    const fullName = parentName ? `${parentName}.${name}` : name;
 
     const classInfo = {
       type: isInterface ? 'interface' : 'class',
       name: name,
+      fullName: fullName,
       lineStart: this.getLineNumber(node),
       lineEnd: this.getEndLineNumber(node),
       modifiers: this.extractModifiers(node),
@@ -108,6 +113,10 @@ export class JavaParser extends BaseParser {
       methods: [],
       innerClasses: [],
     };
+
+    if (parentName) {
+      classInfo.parentClass = parentName;
+    }
 
     // Extract body
     const bodyNode = node.childForFieldName('body');
@@ -129,18 +138,29 @@ export class JavaParser extends BaseParser {
       classInfo.methods.push(this.parseMethod(methodNode, content));
     }
 
-    // Parse inner classes (non-recursive to keep outline compact)
+    // Parse inner classes recursively (with depth limit)
     const innerClassNodes = bodyNode.children.filter(
       (n) => n.type === 'class_declaration' || n.type === 'interface_declaration'
     );
-    for (const innerNode of innerClassNodes) {
-      const innerName = innerNode.childForFieldName('name');
-      classInfo.innerClasses.push({
-        name: innerName ? innerName.text : '<anonymous>',
-        type: innerNode.type === 'interface_declaration' ? 'interface' : 'class',
-        lineStart: this.getLineNumber(innerNode),
-        lineEnd: this.getEndLineNumber(innerNode),
-      });
+
+    if (depth < MAX_DEPTH) {
+      for (const innerNode of innerClassNodes) {
+        classInfo.innerClasses.push(
+          this.parseTypeDeclaration(innerNode, content, fullName, depth + 1)
+        );
+      }
+    } else {
+      // At max depth, store as flat metadata only
+      for (const innerNode of innerClassNodes) {
+        const innerName = innerNode.childForFieldName('name');
+        classInfo.innerClasses.push({
+          name: innerName ? innerName.text : '<anonymous>',
+          type: innerNode.type === 'interface_declaration' ? 'interface' : 'class',
+          lineStart: this.getLineNumber(innerNode),
+          lineEnd: this.getEndLineNumber(innerNode),
+          maxDepthReached: true,
+        });
+      }
     }
 
     return classInfo;
