@@ -11,6 +11,7 @@ import fs from 'fs/promises';
 import { existsSync, statSync } from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { glob } from 'glob';
 import { JavaParser } from './parsers/java-parser.js';
 import { PythonParser } from './parsers/python-parser.js';
 import { JavaScriptParser } from './parsers/javascript-parser.js';
@@ -126,38 +127,84 @@ export class OutlineGenerator {
   }
 
   /**
-   * Extract specific line range from a file
+   * Extract specific line range(s) from a file
    *
    * This is the key feature that reduces token usage:
    * After getting an outline, Claude can request just the lines it needs.
    *
+   * Supports two modes:
+   * 1. Single range: extractLines(path, startLine, endLine, context)
+   * 2. Multiple ranges: extractLines(path, ranges, null, context)
+   *
    * @param {string} filePath - Path to source file
-   * @param {number} startLine - Start line (1-indexed)
-   * @param {number} endLine - End line (1-indexed)
+   * @param {number|Array} startLineOrRanges - Start line (1-indexed) OR array of {start, end} objects
+   * @param {number} endLine - End line (1-indexed), ignored if first param is array
    * @param {number} context - Additional context lines before/after
    * @returns {Promise<Object>} Lines with metadata
    */
-  async extractLines(filePath, startLine, endLine, context = 0) {
+  async extractLines(filePath, startLineOrRanges, endLine = null, context = 0) {
     const resolvedPath = this.resolveAndValidate(filePath);
     const content = await fs.readFile(resolvedPath, 'utf-8');
     const lines = content.split('\n');
 
-    // Apply context padding
-    const actualStart = Math.max(1, startLine - context);
-    const actualEnd = Math.min(lines.length, endLine + context);
+    // Detect if using multiple ranges (new API) or single range (old API)
+    const isMultipleRanges = Array.isArray(startLineOrRanges);
 
-    // Extract lines (convert to 0-indexed)
-    const extractedLines = lines.slice(actualStart - 1, actualEnd);
+    if (!isMultipleRanges) {
+      // OLD API: Single range (backward compatible)
+      const startLine = startLineOrRanges;
+      const actualStart = Math.max(1, startLine - context);
+      const actualEnd = Math.min(lines.length, endLine + context);
+      const extractedLines = lines.slice(actualStart - 1, actualEnd);
+
+      return {
+        file: filePath,
+        requestedRange: { start_line: startLine, end_line: endLine },
+        actualRange: { start_line: actualStart, end_line: actualEnd },
+        contextLines: context,
+        totalLines: lines.length,
+        lines: extractedLines,
+        content: extractedLines.join('\n'),
+        estimatedTokens: Math.ceil(extractedLines.join('\n').length / 4),
+      };
+    }
+
+    // NEW API: Multiple ranges
+    const ranges = startLineOrRanges;
+    const results = [];
+    let totalTokens = 0;
+
+    for (const range of ranges) {
+      const startLine = range.start_line;
+      const rangeEndLine = range.end_line;
+      const actualStart = Math.max(1, startLine - context);
+      const actualEnd = Math.min(lines.length, rangeEndLine + context);
+      const extractedLines = lines.slice(actualStart - 1, actualEnd);
+
+      const numberedLines = extractedLines.map((line, idx) => {
+        const lineNum = actualStart + idx;
+        return `${lineNum.toString().padStart(5, ' ')}│ ${line}`;
+      });
+
+      const tokens = Math.ceil(extractedLines.join('\n').length / 4);
+      totalTokens += tokens;
+
+      results.push({
+        requested: { start_line: startLine, end_line: rangeEndLine },
+        actual: { start_line: actualStart, end_line: actualEnd },
+        content: numberedLines.join('\n'),
+        lineCount: extractedLines.length,
+        estimatedTokens: tokens,
+      });
+    }
 
     return {
       file: filePath,
-      requestedRange: { start: startLine, end: endLine },
-      actualRange: { start: actualStart, end: actualEnd },
-      contextLines: context,
       totalLines: lines.length,
-      lines: extractedLines,
-      content: extractedLines.join('\n'),
-      estimatedTokens: Math.ceil(extractedLines.join('\n').length / 4),
+      contextLines: context,
+      rangeCount: results.length,
+      ranges: results,
+      totalTokens: totalTokens,
     };
   }
 
@@ -176,26 +223,43 @@ export class OutlineGenerator {
     const results = [];
     const needle = searchName.toLowerCase();
 
-    for (const cls of outline.classes || []) {
-      if (cls.name && cls.name.toLowerCase().includes(needle)) {
+    // Recursive helper to search within a class and its inner classes
+    const searchInClass = (classObj, parentName = null) => {
+      const fullName = parentName ? `${parentName}.${classObj.name}` : classObj.name;
+
+      // Check if this class matches
+      if (classObj.name && classObj.name.toLowerCase().includes(needle)) {
         results.push({
-          type: 'class',
-          name: cls.name,
-          lineStart: cls.lineStart,
-          lineEnd: cls.lineEnd,
+          type: classObj.type || 'class',
+          name: fullName,
+          lineStart: classObj.lineStart,
+          lineEnd: classObj.lineEnd,
+          parentClass: parentName,
         });
       }
 
-      for (const method of cls.methods || []) {
+      // Search methods in this class
+      for (const method of classObj.methods || []) {
         if (method.name && method.name.toLowerCase().includes(needle)) {
           results.push({
             type: 'method',
-            name: `${cls.name}.${method.name}`,
+            name: `${fullName}.${method.name}`,
             lineStart: method.lineStart,
             lineEnd: method.lineEnd,
+            parentClass: fullName,
           });
         }
       }
+
+      // Recursively search inner classes
+      for (const innerClass of classObj.innerClasses || []) {
+        searchInClass(innerClass, fullName);
+      }
+    };
+
+    // Search all top-level classes
+    for (const cls of outline.classes || []) {
+      searchInClass(cls);
     }
 
     for (const func of outline.functions || []) {
@@ -241,6 +305,102 @@ export class OutlineGenerator {
   }
 
   /**
+   * Search for a method/function/class by name across multiple files in a directory
+   *
+   * @param {string} dirPath - Directory path to search in
+   * @param {string} searchName - Name to search for
+   * @param {string} filePattern - Optional glob pattern (default: all supported files)
+   * @param {number} maxResults - Maximum results to return (default: 50)
+   * @returns {Promise<Object>} Search results across all matching files
+   */
+  async searchInDirectory(dirPath, searchName, filePattern = null, maxResults = 50) {
+    if (!dirPath || typeof dirPath !== 'string') {
+      return {
+        error: 'directory_path is required',
+        searchName,
+        results: [],
+      };
+    }
+
+    if (!searchName || typeof searchName !== 'string') {
+      return {
+        error: 'search_name is required',
+        directory: dirPath,
+        results: [],
+      };
+    }
+
+    const resolvedDir = path.resolve(dirPath);
+
+    if (!existsSync(resolvedDir)) {
+      return {
+        error: `Directory not found: ${resolvedDir}`,
+        searchName,
+        results: [],
+      };
+    }
+
+    const stat = statSync(resolvedDir);
+    if (!stat.isDirectory()) {
+      return {
+        error: `Path is not a directory: ${resolvedDir}`,
+        searchName,
+        results: [],
+      };
+    }
+
+    // Default pattern: all supported file types
+    const pattern = filePattern || '**/*.{java,py,js,jsx,ts,tsx,go}';
+
+    // Find matching files
+    const files = await glob(pattern, {
+      cwd: resolvedDir,
+      absolute: true,
+      ignore: ['**/node_modules/**', '**/build/**', '**/dist/**', '**/target/**', '**/.git/**'],
+      nodir: true,
+    });
+
+    const results = [];
+    let filesSearched = 0;
+    const errors = [];
+
+    for (const file of files) {
+      if (results.length >= maxResults) break;
+
+      try {
+        filesSearched++;
+        const fileResults = await this.searchByName(file, searchName);
+
+        for (const match of fileResults.matches || []) {
+          if (results.length >= maxResults) break;
+          results.push({
+            ...match,
+            file: path.relative(resolvedDir, file),
+            absolutePath: file,
+          });
+        }
+      } catch (err) {
+        // Skip files that can't be parsed
+        errors.push({
+          file: path.relative(resolvedDir, file),
+          error: err.message,
+        });
+      }
+    }
+
+    return {
+      searchTerm: searchName,
+      directory: resolvedDir,
+      pattern: pattern,
+      filesSearched: filesSearched,
+      totalFiles: files.length,
+      results: results,
+      resultCount: results.length,
+      errors: errors.length > 0 ? errors.slice(0, 10) : undefined, // Report first 10 errors
+    };
+  }
+
+  /**
    * If the outline exceeds ~15K tokens, progressively strip detail so that
    * the output stays consumable by agents (most have 25K-token read limits).
    *
@@ -271,10 +431,15 @@ export class OutlineGenerator {
       delete f.type;
       delete f.modifiers;
     };
-
-    for (const cls of outline.classes || []) {
+    const stripClassDetail = (cls) => {
       for (const field of cls.fields || []) stripFieldDetail(field);
       for (const method of cls.methods || []) stripMethodDetail(method);
+      // Recursively strip inner classes
+      for (const innerCls of cls.innerClasses || []) stripClassDetail(innerCls);
+    };
+
+    for (const cls of outline.classes || []) {
+      stripClassDetail(cls);
     }
     for (const func of outline.functions || []) stripMethodDetail(func);
     // Go structures
@@ -301,10 +466,17 @@ export class OutlineGenerator {
         delete container.fields;
       }
     };
-
-    for (const cls of outline.classes || []) {
+    const collapseClass = (cls) => {
       collapseFields(cls);
       cls.methods = (cls.methods || []).map(collapseMethod);
+      // Recursively collapse inner classes
+      for (const innerCls of cls.innerClasses || []) {
+        collapseClass(innerCls);
+      }
+    };
+
+    for (const cls of outline.classes || []) {
+      collapseClass(cls);
     }
     for (const s of outline.structs || []) {
       collapseFields(s);

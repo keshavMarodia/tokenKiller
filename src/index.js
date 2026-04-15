@@ -9,10 +9,11 @@
  * Tools provided:
  * 1. get_outline - Get structural outline of a file
  * 2. extract_lines - Get specific line range from a file
- * 3. search_code - Search for methods/classes by name
- * 4. analyze_calls - Analyze function call relationships (callers/callees)
- * 5. get_call_chain - Trace function execution flow recursively
- * 6. cache_stats - Get caching statistics
+ * 3. search_code - Search for methods/classes by name in a single file
+ * 4. search_code_in_directory - Search across multiple files in a directory
+ * 5. analyze_calls - Analyze function call relationships (callers/callees)
+ * 6. get_call_chain - Trace function execution flow recursively
+ * 7. cache_stats - Get caching statistics
  *
  * Usage:
  *   node src/index.js
@@ -49,24 +50,30 @@ const SERVER_INSTRUCTIONS = `For source files (.java, .py, .js, .jsx, .ts, .tsx,
 
 ## Tools
 - get_outline: returns structural map (classes, methods, fields, functions) with line numbers. Use as FIRST STEP when exploring a file.
-- search_code: finds classes/methods/functions by name (case-insensitive). Use when you already know the name — faster and smaller than get_outline.
-- extract_lines: reads a specific line range with numbered output. Use AFTER get_outline or search_code — replaces Read with offset/limit.
+- search_code: finds classes/methods/functions by name in a single file (case-insensitive). Use when you already know the name — faster and smaller than get_outline.
+- search_code_in_directory: finds classes/methods/functions by name across multiple files in a directory. Use when you need to locate where something is defined in the codebase.
+- extract_lines: reads specific line range(s) with numbered output. Supports single range (start_line, end_line) or multiple ranges (ranges=[{start_line,end_line},...]) in one call. Use AFTER get_outline or search_code — replaces Read with offset/limit.
 - analyze_calls: returns callers and callees of a function. For methods in classes/structs, use ClassName.methodName.
 - get_call_chain: traces recursive call tree from a function. For methods in classes/structs, use ClassName.methodName.
 
 ## Workflow
 Need to read source code?
   ├─ File < 200 lines → Read is fine
-  ├─ Know the method/class name?
+  ├─ Know the method/class name AND file?
   │   → search_code(file_path, search_name) → extract_lines(file_path, start_line, end_line)
+  ├─ Know the method/class name but NOT which file?
+  │   → search_code_in_directory(directory_path, search_name) → extract_lines(file_path, start_line, end_line)
   ├─ Exploring unfamiliar file?
   │   → get_outline(file_path) → scan for line numbers → extract_lines(file_path, start_line, end_line)
+  ├─ Need multiple methods from same file?
+  │   → get_outline or search_code → extract_lines(file_path, ranges=[{start_line,end_line},{start_line,end_line},...])
   ├─ Need call graph?
   │   → search_code(file_path, search_name) → analyze_calls(file_path, function_name) or get_call_chain(file_path, function_name)
   └─ Cross-file search?
-      → Grep first, then search_code + extract_lines on matching files
-- get_outline and search_code always output line numbers — pass those to extract_lines.
-- Never call extract_lines without first getting line numbers from get_outline or search_code.
+      → search_code_in_directory(directory_path, search_name) → extract_lines on matching files
+- get_outline, search_code, and search_code_in_directory always output line numbers — pass those to extract_lines.
+- Never call extract_lines without first getting line numbers from outline or search tools.
+- Use multiple ranges to extract several methods in one call (saves tool calls and time).
 
 ## Rules
 - NEVER call Read on a source file > 200 lines without first trying search_code or get_outline.
@@ -74,8 +81,7 @@ Need to read source code?
 - All file_path args MUST be absolute paths.
 - Prefer search_code over get_outline when you know the method/class name — much smaller output.
 - get_outline output can be large — scan it for line numbers, don't try to re-read or store the full output.
-- Never read entire large files when outline + targeted extraction achieves the goal.
-- These tools are single-file only. For cross-file or codebase-wide search, use whatever search tool is most appropriate. Then use code-outline tools to efficiently read the matching files.`;
+- Never read entire large files when outline + targeted extraction achieves the goal.`;
 
 // Keep instructions consistent — CLAUDE.md, rules/code-outline-tools.md,
 // config/templates/cursor-rule.mdc all use the same text as SERVER_INSTRUCTIONS.
@@ -142,9 +148,11 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: 'extract_lines',
         description:
-          'Returns a specific line range from a file with line numbers. ' +
+          'Returns specific line range(s) from a file with line numbers. Supports single or multiple ranges. ' +
           'Use AFTER get_outline or search_code to read only the code you need. ' +
           'Replaces Read with offset/limit — far more token-efficient. ' +
+          'Single range: extract_lines(file, start_line, end_line, context). ' +
+          'Multiple ranges: extract_lines(file, ranges=[{start_line:100,end_line:150},{start_line:200,end_line:250}], context). ' +
           'Output includes numbered lines ready for code review. ' +
           'Works on any text file, not just source code.',
         inputSchema: {
@@ -154,21 +162,42 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               type: 'string',
               description: 'Absolute path to the file. MUST be absolute.',
             },
+            ranges: {
+              type: 'array',
+              description:
+                'Array of line ranges to extract: [{start_line: 100, end_line: 150}, {start_line: 200, end_line: 250}]. ' +
+                'Use this to extract multiple methods/sections in one call. ' +
+                'If provided, start_line and end_line parameters are ignored.',
+              items: {
+                type: 'object',
+                properties: {
+                  start_line: {
+                    type: 'number',
+                    description: 'Start line number (1-indexed)',
+                  },
+                  end_line: {
+                    type: 'number',
+                    description: 'End line number (1-indexed)',
+                  },
+                },
+                required: ['start_line', 'end_line'],
+              },
+            },
             start_line: {
               type: 'number',
-              description: 'Start line number (1-indexed). Get from get_outline or search_code results.',
+              description: 'Start line number (1-indexed). Ignored if ranges is provided. Get from get_outline or search_code results.',
             },
             end_line: {
               type: 'number',
-              description: 'End line number (1-indexed). Get from get_outline or search_code results.',
+              description: 'End line number (1-indexed). Ignored if ranges is provided. Get from get_outline or search_code results.',
             },
             context: {
               type: 'number',
-              description: 'Extra lines to include before and after the range (default: 0). Use 3-5 for surrounding context.',
+              description: 'Extra lines to include before and after each range (default: 0). Use 3-5 for surrounding context.',
               default: 0,
             },
           },
-          required: ['file_path', 'start_line', 'end_line'],
+          required: ['file_path'],
         },
       },
       {
@@ -193,6 +222,41 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             },
           },
           required: ['file_path', 'search_name'],
+        },
+      },
+      {
+        name: 'search_code_in_directory',
+        description:
+          'Finds classes, methods, or functions by name across multiple files in a directory. Case-insensitive partial match. ' +
+          'Use when you need to find where a class or method is defined across the codebase. ' +
+          'Returns matching items from all files with relative paths and line numbers. ' +
+          'Supports .java/.py/.js/.jsx/.ts/.tsx/.go. Skips node_modules, build, dist, target, and .git directories.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            directory_path: {
+              type: 'string',
+              description: 'Absolute path to the directory to search in. MUST be absolute.',
+            },
+            search_name: {
+              type: 'string',
+              description:
+                'Name to search for (case-insensitive partial match). ' +
+                'Examples: "RecordProcessor" finds the class across all files. "saveRecord" finds all methods with that name.',
+            },
+            file_pattern: {
+              type: 'string',
+              description:
+                'Optional glob pattern to filter files (default: **/*.{java,py,js,jsx,ts,tsx,go}). ' +
+                'Examples: "**/*.java" for Java only, "src/**/*.ts" for TypeScript in src/',
+            },
+            max_results: {
+              type: 'number',
+              description: 'Maximum number of results to return (default: 50). Use to limit output on large codebases.',
+              default: 50,
+            },
+          },
+          required: ['directory_path', 'search_name'],
         },
       },
       {
@@ -374,46 +438,106 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
       case 'extract_lines': {
         const file_path = requireString(args, 'file_path', 'extract_lines');
-        const start_line = requireNumber(args, 'start_line', 'extract_lines');
-        const end_line = requireNumber(args, 'end_line', 'extract_lines');
         const context = typeof args.context === 'number' ? args.context : 0;
 
-        if (start_line < 1) {
-          throw new Error('start_line must be >= 1 (lines are 1-indexed)');
+        // Check if using new API (ranges) or old API (start_line, end_line)
+        if (args.ranges && Array.isArray(args.ranges)) {
+          // NEW API: Multiple ranges
+          const ranges = args.ranges;
+
+          // Validate ranges
+          for (let i = 0; i < ranges.length; i++) {
+            const range = ranges[i];
+            if (!range.start_line || !range.end_line) {
+              throw new Error(
+                `Range ${i} is missing start_line or end_line. Each range must have {start_line: number, end_line: number}.`
+              );
+            }
+            if (range.start_line < 1) {
+              throw new Error(`Range ${i}: start_line must be >= 1 (lines are 1-indexed)`);
+            }
+            if (range.end_line < range.start_line) {
+              throw new Error(
+                `Range ${i}: end_line (${range.end_line}) must be >= start_line (${range.start_line})`
+              );
+            }
+          }
+
+          const result = await generator.extractLines(file_path, ranges, null, context);
+
+          return {
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify(result, null, 2),
+              },
+            ],
+          };
+        } else {
+          // OLD API: Single range (backward compatible)
+          const start_line = requireNumber(args, 'start_line', 'extract_lines');
+          const end_line = requireNumber(args, 'end_line', 'extract_lines');
+
+          if (start_line < 1) {
+            throw new Error('start_line must be >= 1 (lines are 1-indexed)');
+          }
+          if (end_line < start_line) {
+            throw new Error(
+              `end_line (${end_line}) must be >= start_line (${start_line}). ` +
+              'Hint: get line numbers from get_outline or search_code first.'
+            );
+          }
+
+          const result = await generator.extractLines(file_path, start_line, end_line, context);
+
+          const numberedLines = result.lines.map((line, idx) => {
+            const lineNum = result.actualRange.start_line + idx;
+            return `${lineNum.toString().padStart(5, ' ')}│ ${line}`;
+          });
+
+          return {
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify({
+                  file: result.file,
+                  range: `${result.actualRange.start_line}-${result.actualRange.end_line}`,
+                  totalLines: result.totalLines,
+                  content: numberedLines.join('\n'),
+                }, null, 2),
+              },
+            ],
+          };
         }
-        if (end_line < start_line) {
-          throw new Error(
-            `end_line (${end_line}) must be >= start_line (${start_line}). ` +
-            'Hint: get line numbers from get_outline or search_code first.'
-          );
-        }
-
-        const result = await generator.extractLines(file_path, start_line, end_line, context);
-
-        const numberedLines = result.lines.map((line, idx) => {
-          const lineNum = result.actualRange.start + idx;
-          return `${lineNum.toString().padStart(5, ' ')}│ ${line}`;
-        });
-
-        return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({
-                file: result.file,
-                range: `${result.actualRange.start}-${result.actualRange.end}`,
-                totalLines: result.totalLines,
-                content: numberedLines.join('\n'),
-              }, null, 2),
-            },
-          ],
-        };
       }
 
       case 'search_code': {
         const file_path = requireString(args, 'file_path', 'search_code');
         const search_name = requireString(args, 'search_name', 'search_code');
         const results = await generator.searchByName(file_path, search_name);
+
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify(results, null, 2),
+            },
+          ],
+        };
+      }
+
+      case 'search_code_in_directory': {
+        const directory_path = requireString(args, 'directory_path', 'search_code_in_directory');
+        const search_name = requireString(args, 'search_name', 'search_code_in_directory');
+        const file_pattern = args.file_pattern ? String(args.file_pattern).trim() : null;
+        const max_results = typeof args.max_results === 'number' ? Math.max(1, args.max_results) : 50;
+
+        const results = await generator.searchInDirectory(
+          directory_path,
+          search_name,
+          file_pattern,
+          max_results
+        );
 
         return {
           content: [
@@ -473,7 +597,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
       default:
         throw new Error(
-          `Unknown tool: "${name}". Available tools: get_outline, extract_lines, search_code, analyze_calls, get_call_chain, cache_stats.`
+          `Unknown tool: "${name}". Available tools: get_outline, extract_lines, search_code, search_code_in_directory, analyze_calls, get_call_chain, cache_stats.`
         );
     }
   } catch (error) {
